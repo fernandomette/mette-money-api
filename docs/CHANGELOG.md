@@ -4,6 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Ajustes na revisão automática de PR (14/12/2026)
+
+- Lint passa a rodar quando o repositório tem só um dos formatos de configuração do ESLint (antes era dado como "não rodou").
+- Comentários comuns no PR não cancelam mais uma revisão em andamento; só um push novo cancela.
+- Comentários da revisão citam sempre o ID exato do roteiro; o resumo das checagens aparece também no log.
+
 ### Revisão automática de PR (14/12/2026)
 
 - Roteiro de revisão do tech lead em `docs/REVISOR_DE_PR.md`: etapas, IDs, tipo e severidade de cada verificação.
