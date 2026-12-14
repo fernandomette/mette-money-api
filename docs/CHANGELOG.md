@@ -7,6 +7,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - Branches mescladas passam a ser apagadas automaticamente (*Automatically delete head branches*); `main` e `homolog` são preservadas pelos rulesets.
 - Label `Release` criada para os PRs `homolog -> main`.
 
+### Ajustes na revisão automática de PR (14/12/2026)
+
+- Lint passa a rodar quando o repositório tem só um dos formatos de configuração do ESLint (antes era dado como "não rodou").
+- Comentários comuns no PR não cancelam mais uma revisão em andamento; só um push novo cancela.
+- Comentários da revisão citam sempre o ID exato do roteiro; o resumo das checagens aparece também no log.
+
 ## [Release 14/12/2026] - PR #59 (homolog -> main)
 
 Segundo release do repositório. PR entregue: #58.
