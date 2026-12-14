@@ -1,0 +1,36 @@
+# Mette Money API - dados e segredos nunca vao para o Git
+
+# dependencias
+node_modules/
+
+# configuracao local e segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Supabase (arquivos temporarios e vinculo com projeto remoto)
+supabase/.temp/
+supabase/.branches/
+supabase/snippets/
+
+# Netlify local
+.netlify/
+
+# testes e ferramentas
+coverage/
+*.tsbuildinfo
+npm-debug.*
+
+# dados: backups, planilhas e dumps
+backups/
+private/
+*.xlsx
+*.db
+*.sqlite*
+*.dump
+
+# sistema
+.DS_Store
