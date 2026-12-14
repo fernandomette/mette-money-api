@@ -82,16 +82,16 @@ Todo `git commit` e `git push` passam a executar `scripts/check-secrets.mjs` (o 
 **Windows (PowerShell):**
 
 ```powershell
-Copy-Item .env.example .env.local
+Copy-Item .env.example .env
 ```
 
 **Linux / macOS:**
 
 ```bash
-cp .env.example .env.local
+cp .env.example .env
 ```
 
-O `.env.local` é ignorado pelo Git e nunca deve ser enviado.
+O `.env` é o único arquivo de configuração local, organizado por seções. É ignorado pelo Git e nunca deve ser enviado.
 
 ### 4. Iniciar o Supabase local
 
@@ -105,7 +105,7 @@ npm run db:status
 O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **caixa de e-mail de testes** e as chaves locais.
 
 - A *publishable key* e a URL vão para o `.env.local` do **frontend**.
-- A *secret key* fica somente no `.env.local` **deste** repositório.
+- A *secret key* fica somente no `.env` **deste** repositório.
 
 > **Windows - portas na rede:** o Docker Desktop publica as portas do Supabase em todas as interfaces (`0.0.0.0`). Mantenha o Firewall do Windows ativo e, como reforço, crie uma regra de bloqueio (PowerShell **como administrador**):
 >
@@ -163,7 +163,7 @@ As tarefas ficam no quadro Kanban compartilhado com o frontend.
 > **Este repositório é público.** Tudo que é enviado com `git push` fica visível para qualquer pessoa, para sempre no histórico.
 
 - Vai para o Git: migrations, testes, código do backend, documentação e seed **fictício**.
-- **Nunca** vai para o Git: `.env.local`, chaves, senhas, backups, planilhas, dumps, dados reais.
+- **Nunca** vai para o Git: `.env`, chaves, senhas, backups, planilhas, dumps, dados reais.
 - Se um segredo for enviado por engano: **revogue a chave imediatamente**. Apagar o arquivo não remove do histórico.
 - `npx supabase db reset` apaga o banco local: use apenas com dados fictícios.
 - **GitHub não é backup do banco de dados.**
