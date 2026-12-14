@@ -1,0 +1,3 @@
+-- Seed SOMENTE com dados fictícios para o banco local.
+-- Nunca inserir dados financeiros reais, e-mails reais ou credenciais.
+-- Preenchido a partir da etapa 02.

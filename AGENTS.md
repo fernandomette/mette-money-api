@@ -1,0 +1,50 @@
+# Mette Money API - instruções para agentes
+
+Este repositório contém o banco de dados (Supabase/PostgreSQL), as regras de acesso (RLS), as funções transacionais (RPC) e o backend Node do Mette Money.
+A especificação e o roadmap ficam no repositório do frontend: `fernandomette/mette-money-app` (`docs/METTE_MONEY_PROJECT_SPEC.mdx` e `docs/METTE_MONEY_IMPLEMENTATION_ROADMAP.mdx`). Leia-os antes de implementar e preserve as decisões D01-D32.
+
+## Regras do projeto
+
+- Execute **uma etapa do roadmap por vez**. Não avance sem cumprir o critério de aceite/gate da etapa atual.
+- Fase atual: **somente local**. Não executar `supabase link`, `db push`, deploy, nem conectar Netlify, DNS ou SMTP externo.
+- Somente dados fictícios. Nunca credenciais, tokens ou dados financeiros reais no repositório, em seeds, logs ou testes.
+- Dinheiro em inteiros de unidades mínimas (centavos); nunca ponto flutuante. Cotações com decimal exato.
+- Operações financeiras críticas via RPC transacional com idempotência e `expected_version`.
+- RLS default deny em toda tabela; testar acesso cruzado entre ambientes.
+- A secret key do Supabase é usada somente no backend; nunca exposta ao frontend.
+- Não executar comandos destrutivos (`supabase db reset`, `git push --force`, etc.) sem aprovação.
+- Não declarar testes aprovados sem executá-los. Ao concluir uma tarefa: atualizar `docs/CHANGELOG.md`.
+- Conflito com a especificação: registrar divergência e pedir decisão antes de alterar regra financeira aprovada.
+
+## Compatibilidade com o frontend
+
+O frontend (`mette-money-app`) é publicado separadamente e valida as respostas com Zod.
+
+- **Nunca** remover ou renomear tabela, coluna, parâmetro ou campo de retorno que o frontend usa.
+- Mudanças são aditivas: novos campos e novas RPCs podem ser criados a qualquer momento.
+- Para retirar algo: (1) o frontend deixa de usar e é publicado; (2) só então a API remove, em outro PR.
+- Toda mudança de contrato é descrita no PR e no `docs/CHANGELOG.md`.
+
+## Fluxo Git obrigatório (Pull Request)
+
+Branches permanentes: `main` (produção) e `homolog` (homologação). Ambas protegidas: só recebem PR.
+
+- **Normal** (Feature, Fix, Documentation): criar a branch a partir da `homolog` e abrir PR para a `homolog`.
+- **Urgente** (HotFix, HotFeature): criar a branch a partir da `main` e abrir PR para a `main`; depois abrir PR `main -> homolog` para sincronizar.
+- **Release**: PR `homolog -> main`, aberto periodicamente, com a lista do que entra.
+- Prefixos de branch: `feat/`, `fix/`, `hotfix/`, `docs/`, `chore/`, `test/`.
+- Ao terminar: `git push -u origin <branch>` e `gh pr create --base <homolog|main>`, descrição em português, referenciando a issue.
+- **Nunca** fazer merge do PR: o responsável revisa e faz o merge.
+- **Nunca** apagar a branch `homolog`.
+- Tags de versão somente depois do merge na `main`.
+
+## Commands
+
+```bash
+npm run db:start            # Supabase local (Docker)
+npm run db:status           # URLs e chaves locais
+npm run db:test             # testes do banco (pgTAP)
+npm test                    # testes Node (Vitest)
+npm run check:secrets
+npx supabase migration new <nome>
+```
