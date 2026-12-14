@@ -1,0 +1,21 @@
+{
+  "name": "mette-money-api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Mette Money - banco de dados (Supabase/PostgreSQL), RLS, RPCs e backend",
+  "scripts": {
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:status": "supabase status",
+    "db:test": "supabase test db",
+    "test": "vitest run",
+    "check:secrets": "node scripts/check-secrets.mjs"
+  },
+  "devDependencies": {
+    "supabase": "^3.5.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  }
+}

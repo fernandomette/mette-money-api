@@ -1,0 +1,9 @@
+#!/bin/sh
+# Hook executado automaticamente pelo Git antes de cada push (envio ao GitHub).
+# O repositório é PÚBLICO: tudo que sobe fica visível para qualquer pessoa.
+# Ativação (uma vez por clone): git config core.hooksPath .githooks
+
+echo "[pre-push] Verificando segredos e testes antes de publicar..."
+node scripts/check-secrets.mjs || exit 1
+npm test --silent || { echo "[pre-push] Testes falharam: push cancelado."; exit 1; }
+echo "[pre-push] OK."

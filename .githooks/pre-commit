@@ -1,0 +1,6 @@
+#!/bin/sh
+# Hook executado automaticamente pelo Git antes de cada commit.
+# Ativação (uma vez por clone): git config core.hooksPath .githooks
+# Bloqueia o commit se o verificador encontrar arquivos ou segredos proibidos.
+
+node scripts/check-secrets.mjs || exit 1

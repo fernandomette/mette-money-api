@@ -1,7 +1,189 @@
 # Mette Money API
 
-Banco de dados, regras de segurança e backend do Mette Money.
+Banco de dados, regras de segurança e backend do **Mette Money**, um controle financeiro familiar.
 
-O frontend e a documentação principal estão em [mette-money-app](https://github.com/fernandomette/mette-money-app).
+| Repositório | Conteúdo |
+|---|---|
+| [mette-money-app](https://github.com/fernandomette/mette-money-app) | Frontend (Expo, web e celular) e documentação principal: especificação, roadmap e plano |
+| **mette-money-api** (este) | PostgreSQL via Supabase: tabelas, regras RLS, funções transacionais (RPC), testes do banco e backend Node |
 
-> Estrutura inicial em revisão por Pull Request para a branch `homolog`.
+> **Fase atual: desenvolvimento 100% local.** Sem Supabase remoto, sem deploy. Somente dados fictícios.
+
+## Como o frontend usa esta API
+
+```text
+mette-money-app  ── HTTPS + token do usuário ──>  API (Supabase)
+                                                   ├─ valida o token (Supabase Auth)
+                                                   ├─ aplica RLS: só dados do ambiente permitido
+                                                   ├─ executa RPCs transacionais
+                                                   └─ devolve a resposta
+mette-money-app  <── dados ───────────────────────  (validados com Zod no frontend)
+```
+
+O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas.
+
+## Pré-requisitos
+
+| Ferramenta | Versão | Observação |
+|---|---|---|
+| Node.js | 24.x (ver `.nvmrc`) | Inclui o npm 11 |
+| Git | 2.40+ | |
+| Docker | Docker Desktop (Windows/macOS) ou Docker Engine (Linux) | Necessário para o Supabase local |
+| WSL2 | somente Windows | Usado pelo Docker Desktop |
+
+O Supabase CLI é instalado pelo próprio projeto (`npm ci`).
+
+### Windows
+
+1. Node.js 24 LTS: `winget install OpenJS.NodeJS.24` ou instalador em <https://nodejs.org>.
+2. Git: `winget install Git.Git`.
+3. WSL2 (PowerShell **como administrador**), depois reiniciar:
+   ```powershell
+   wsl --install
+   ```
+4. Docker Desktop: <https://www.docker.com/products/docker-desktop/> (manter "Use WSL 2").
+
+### Linux (Ubuntu/Debian)
+
+1. Node.js 24 via [nvm](https://github.com/nvm-sh/nvm):
+   ```bash
+   curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+   nvm install 24
+   ```
+2. Git:
+   ```bash
+   sudo apt update && sudo apt install -y git
+   ```
+3. Docker Engine: seguir <https://docs.docker.com/engine/install/> e permitir uso sem `sudo`:
+   ```bash
+   sudo usermod -aG docker $USER   # depois, sair e entrar de novo na sessão
+   ```
+
+## Instalação
+
+### 1. Baixar o código e as dependências
+
+```bash
+git clone https://github.com/fernandomette/mette-money-api.git
+cd mette-money-api
+npm ci
+```
+
+### 2. Ativar a proteção contra envio de segredos (uma vez por clone)
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Todo `git commit` e `git push` passam a executar `scripts/check-secrets.mjs` (o push também roda os testes).
+
+### 3. Criar o arquivo de configuração local
+
+**Windows (PowerShell):**
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+**Linux / macOS:**
+
+```bash
+cp .env.example .env.local
+```
+
+O `.env.local` é ignorado pelo Git e nunca deve ser enviado.
+
+### 4. Iniciar o Supabase local
+
+Com o Docker ativo:
+
+```bash
+npm run db:start
+npm run db:status
+```
+
+O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **caixa de e-mail de testes** e as chaves locais.
+
+- A *publishable key* e a URL vão para o `.env.local` do **frontend**.
+- A *secret key* fica somente no `.env.local` **deste** repositório.
+
+> **Windows - portas na rede:** o Docker Desktop publica as portas do Supabase em todas as interfaces (`0.0.0.0`). Mantenha o Firewall do Windows ativo e, como reforço, crie uma regra de bloqueio (PowerShell **como administrador**):
+>
+> ```powershell
+> New-NetFirewallRule -DisplayName "Mette Money - bloquear Supabase local na rede" -Direction Inbound -Protocol TCP -LocalPort 54320-54329 -Action Block -Profile Any
+> ```
+>
+> Linux: o Docker Engine respeita `"ip": "127.0.0.1"` em `/etc/docker/daemon.json`.
+
+## Scripts
+
+| Script | O que faz |
+|---|---|
+| `npm run db:start` / `db:stop` / `db:status` | Liga, desliga e mostra o Supabase local |
+| `npm run db:test` | Testes do banco (RLS, RPCs) |
+| `npm test` | Testes Node (Vitest) |
+| `npm run check:secrets` | Procura arquivos e segredos proibidos |
+
+## Compatibilidade com o frontend
+
+App e API são publicados separadamente. Para que uma publicação nunca quebre a outra:
+
+- Nunca remover ou renomear tabela, coluna, parâmetro ou campo que o frontend usa.
+- Mudanças são **aditivas**: novos campos e novas RPCs podem entrar a qualquer momento.
+- Para retirar algo: primeiro o frontend deixa de usar e é publicado; depois a API remove, em outro PR.
+
+## Fluxo de trabalho
+
+Branches permanentes, ambas protegidas (só recebem Pull Request, sem force push, sem exclusão):
+
+| Branch | Papel |
+|---|---|
+| `main` | Produção |
+| `homolog` | Homologação: base de todo trabalho não urgente |
+
+| Tipo | Sai de | PR para |
+|---|---|---|
+| Feature, Fix, Documentation | `homolog` | `homolog` |
+| HotFix, HotFeature | `main` | `main`, seguido de PR `main -> homolog` |
+| Release | `homolog` | `main` |
+
+```bash
+git switch homolog
+git pull
+git switch -c feat/nome-da-tarefa
+# ... trabalhar e commitar ...
+git push -u origin feat/nome-da-tarefa
+gh pr create --base homolog --fill
+```
+
+As tarefas ficam no quadro Kanban compartilhado com o frontend.
+
+## Segurança do repositório
+
+> **Este repositório é público.** Tudo que é enviado com `git push` fica visível para qualquer pessoa, para sempre no histórico.
+
+- Vai para o Git: migrations, testes, código do backend, documentação e seed **fictício**.
+- **Nunca** vai para o Git: `.env.local`, chaves, senhas, backups, planilhas, dumps, dados reais.
+- Se um segredo for enviado por engano: **revogue a chave imediatamente**. Apagar o arquivo não remove do histórico.
+- `npx supabase db reset` apaga o banco local: use apenas com dados fictícios.
+- **GitHub não é backup do banco de dados.**
+
+Checklist antes de cada push: `git status`, `git diff --cached --stat`, ler o diff procurando dados reais, e deixar os hooks rodarem.
+
+## Estrutura
+
+```text
+supabase/config.jsonc   configuração do Supabase local
+supabase/migrations/    tabelas, RLS e RPCs (SQL versionado)
+supabase/tests/         testes do banco (isolamento, saldos, concorrência)
+supabase/seed.sql       dados fictícios
+netlify/functions/      backend Node (convites, e-mail, backup, IA futura)
+tests/                  testes Node
+scripts/                verificador de segredos
+.githooks/              hooks do Git
+docs/                   changelog da API
+```
+
+## Licença
+
+A definir. Até lá, todos os direitos reservados.
