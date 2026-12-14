@@ -11,7 +11,7 @@ Este roteiro é usado pela revisão automática (`.github/workflows/revisao-pr.y
 
 - **Quando roda:** PR aberto, reaberto, com commits novos ou que saiu de rascunho. Releases `homolog -> main` e sincronizações `main -> homolog` ficam de fora. Para pedir de novo, comente `@claude revise` no PR (só o dono do repositório consegue disparar).
 - **O que faz:** roda as checagens automáticas da Etapa 3, segue as Etapas 1 a 10, comenta nas linhas do código com o ID do item e publica um resumo com o veredito.
-- **O que não faz:** não aprova, não faz merge, não roda Supabase local nem teste manual. Esses itens aparecem no resumo como "REVISAR (humano)".
+- **O que não faz:** não corrige código (só aponta o problema e sugere), não aprova, não faz merge, não roda Supabase local nem teste manual. Esses itens aparecem no resumo como "REVISAR (humano)".
 
 Mudou um critério? Altere este arquivo no repositório: a próxima revisão já usa a versão nova.
 
