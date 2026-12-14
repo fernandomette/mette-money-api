@@ -22,13 +22,13 @@ on:
   issue_comment:
     types: [created]
 
-# Um push novo cancela a revisão que ainda estava rodando no mesmo PR.
-concurrency:
-  group: revisao-pr-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   revisar:
+    # Fica no job (e não no workflow) para que comentários comuns no PR, que pulam o job,
+    # não cancelem uma revisão em andamento. Só um push novo cancela a revisão anterior.
+    concurrency:
+      group: revisao-pr-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     if: |
       (
         github.event_name == 'pull_request' &&
@@ -89,7 +89,7 @@ jobs:
 
           tem typecheck && checar typecheck npm run typecheck
           if tem lint; then
-            if ls eslint.config.* .eslintrc* > /dev/null 2>&1; then
+            if compgen -G 'eslint.config.*' > /dev/null || compgen -G '.eslintrc*' > /dev/null; then
               checar lint npm run lint
             else
               echo "lint: NÃO RODOU (sem configuração do ESLint no repositório)" >> "$resumo"
@@ -103,6 +103,7 @@ jobs:
             echo "supabase: NÃO RODOU (db reset e testes de banco exigem Supabase local; revisar à mão)" >> "$resumo"
           fi
 
+          cat "$resumo"
           echo "### Checagens automáticas" >> "$GITHUB_STEP_SUMMARY"
           sed 's/^/- /' "$resumo" >> "$GITHUB_STEP_SUMMARY"
 
@@ -140,6 +141,8 @@ jobs:
             1. Problema numa linha específica: comentário inline com
                mcp__github_inline_comment__create_inline_comment, na linha exata do diff.
                Formato: "**[ID] SEVERIDADE** — motivo." e, na linha seguinte, "Sugestão: ...".
+               O ID é sempre o código exato do item no roteiro (ex.: E4.10), nunca genérico.
+               Também cite o ID em cada item do resumo.
                Quando a correção for pequena, inclua um bloco ```suggestion com o código corrigido.
                Só comente linhas que o PR adicionou ou alterou.
             2. No fim, escreva o resumo em .revisao-checagens/revisao.md seguindo o
