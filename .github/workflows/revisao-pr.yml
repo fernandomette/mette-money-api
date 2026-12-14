@@ -8,7 +8,8 @@
 # O que faz:
 #   1. Roda as checagens automáticas (npm ci, typecheck, lint, testes, segredos, audit) e guarda os logs.
 #   2. O Claude segue o roteiro docs/REVISOR_DE_PR.md, comenta direto nas linhas do código
-#      e deixa um resumo com o veredito. Ele NÃO aprova nem faz merge: isso é do responsável.
+#      e deixa um resumo com o veredito. Ele SÓ comenta: não corrige código, não aprova e não
+#      faz merge. Isso é do autor e do responsável.
 #
 # Pré-requisitos (feitos pelo dono do repositório):
 #   - App "Claude" do GitHub instalado no repositório: https://github.com/apps/claude
@@ -128,7 +129,7 @@ jobs:
               package.json ou no lock); vulnerabilidade que já existia na base vira observação.
             - Metadados, commits e diff: `gh pr view`, `gh pr diff`, `gh pr checks`.
             - Comentários de revisões anteriores neste PR:
-              `gh api repos/${{ github.repository }}/pulls/${{ env.PR_NUMERO }}/comments`.
+              `gh api --method GET repos/${{ github.repository }}/pulls/${{ env.PR_NUMERO }}/comments`.
               Não repita um apontamento que já existe e continua valendo; no resumo, diga quais
               apontamentos anteriores foram resolvidos.
 
@@ -150,9 +151,12 @@ jobs:
                sugestões, o que ficou bom, verificado, e a lista "REVISAR (humano)") e publique com:
                `gh pr comment ${{ env.PR_NUMERO }} --edit-last --create-if-none --body-file .revisao-checagens/revisao.md`
                Comece o resumo com a linha "<!-- revisao-claude -->".
-            3. Nunca aprove, nunca peça mudanças via review formal, nunca faça merge, nunca
-               altere arquivos do repositório além de .revisao-checagens/.
+            3. Seu papel é SÓ revisar e comentar. Nunca corrija nada: não edite, não faça commit
+               nem push, não aprove, não peça mudanças via review formal, não faça merge e não
+               altere arquivos do repositório além de .revisao-checagens/. A correção é sempre
+               do autor do PR. Use a API do GitHub só para leitura (gh api --method GET).
             4. Critique o código, não a pessoa. Reconheça o que está bom.
 
           claude_args: |
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh api:*),Read,Glob,Grep,Write"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh api --method GET:*),Read,Glob,Grep,Write"
+            --disallowedTools "Edit,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
