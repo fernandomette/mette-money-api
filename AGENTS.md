@@ -33,7 +33,7 @@ Branches permanentes: `main` (produção) e `homolog` (homologação). Ambas pro
 - **Urgente** (HotFix, HotFeature): criar a branch a partir da `main` e abrir PR para a `main`; depois abrir PR `main -> homolog` para sincronizar.
 - **Release**: PR `homolog -> main`, aberto periodicamente, com a lista do que entra.
 - Prefixos de branch: `feat/`, `fix/`, `hotfix/`, `docs/`, `chore/`, `test/`, `refactor/`.
-- **Título do PR** (conferido pelo check "Título no padrão"): `<tipo>: Etapa XX - Card #N / <título>`, ex.: `feat: Etapa 01 - Card #10 / componentes base de interface`. Release: `release: Homolog -> Main`. Sincronização: `sync: Main -> Homolog`. Sem card (ex.: HotFix urgente): `fix|test|refactor|chore|docs|ci: <título>`; `feat` sempre tem card. Tipos: `feat`, `fix`, `docs`, `chore`, `ci`, `test`, `refactor`. Fonte da regra: `.github/workflows/titulo-pr.yml` (se mudar, mude lá primeiro).
+- **Título do PR** (conferido pelo check "Título no padrão"): `<tipo>: Etapa XX - Card #N / <título>`, ex.: `feat: Etapa 01 - Card #10 / componentes base de interface`. Release: `Homolog -> Main` (descrição com um item por PR que entra: título, resumo e labels; o PR leva as labels de todos esses PRs mais `Release`). Sincronização: `sync: Main -> Homolog`. Sem card (ex.: HotFix urgente): `fix|test|refactor|chore|docs|ci: <título>`; `feat` sempre tem card. Tipos: `feat`, `fix`, `docs`, `chore`, `ci`, `test`, `refactor`. Fonte da regra: `.github/workflows/titulo-pr.yml` (se mudar, mude lá primeiro).
 - Ao terminar: `git push -u origin <branch>` e `gh pr create --base <homolog|main>`, descrição em português, referenciando a issue.
 - **Nunca** fazer merge do PR: o responsável revisa e faz o merge.
 - **Nunca** apagar a branch `homolog`.
