@@ -4,11 +4,29 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+- Branches mescladas passam a ser apagadas automaticamente (*Automatically delete head branches*); `main` e `homolog` são preservadas pelos rulesets.
+- Label `Release` criada para os PRs `homolog -> main`.
+
+### Ajustes na revisão automática de PR (14/12/2026)
+
+- Lint passa a rodar quando o repositório tem só um dos formatos de configuração do ESLint (antes era dado como "não rodou").
+- Comentários comuns no PR não cancelam mais uma revisão em andamento; só um push novo cancela.
+- Comentários da revisão citam sempre o ID exato do roteiro; o resumo das checagens aparece também no log.
+- O revisor só comenta: edição, commit e push ficam bloqueados e a API do GitHub é usada só para leitura.
+
+## [Release 14/12/2026] - PR #59 (homolog -> main)
+
+Segundo release do repositório. PR entregue: #58.
+
 ### Revisão automática de PR (14/12/2026)
 
 - Roteiro de revisão do tech lead em `docs/REVISOR_DE_PR.md`: etapas, IDs, tipo e severidade de cada verificação.
 - Workflow `.github/workflows/revisao-pr.yml`: a cada PR aberto ou atualizado (e com `@claude revise`), roda as checagens automáticas e o Claude comenta nas linhas do código seguindo o roteiro. Não aprova nem faz merge.
 - Requer o app Claude do GitHub instalado e o secret `CLAUDE_CODE_OAUTH_TOKEN`.
+
+## [Release 14/12/2026] - PR #56 (homolog -> main)
+
+Primeiro release do repositório. Issue entregue: #1.
 
 ### Criação do repositório (14/12/2026)
 
@@ -17,3 +35,4 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - Mesmas proteções do app: verificador de segredos, hooks pre-commit e pre-push, `.gitattributes`, `SECURITY.md`, template de PR.
 - Branches `main` e `homolog` protegidas por rulesets (somente PR, sem force push, sem exclusão).
 - Regra de compatibilidade da API com o frontend registrada no README e no `AGENTS.md`.
+- Revisão do PR #7: um único `.env` organizado por seções, `supabase/.gitignore` redundante removido e `supabase/config.jsonc` enxuto (500 para 222 linhas).
