@@ -60,7 +60,7 @@ Objetivo: o PR está no lugar certo, com nome, descrição e rastreabilidade cor
 |---|---|---|---|---|
 | E1.01 | Branch base correta: Feature/Fix/Documentation → `homolog`; HotFix/HotFeature → `main`; Release → `homolog → main` | AUTO | BLOQUEANTE | `gh pr view $PR -R $REPO --json baseRefName,headRefName,labels` |
 | E1.02 | Nunca PR com origem `main` ou `homolog` (exceto release e sincronização `main → homolog`) | AUTO | BLOQUEANTE | `headRefName` da E1.01 |
-| E1.03 | Prefixo de branch válido: `feat/`, `fix/`, `hotfix/`, `docs/`, `chore/`, `test/` | AUTO | IMPORTANTE | `headRefName` casa com `^(feat|fix|hotfix|docs|chore|test)/` |
+| E1.03 | Prefixo de branch válido: `feat/`, `fix/`, `hotfix/`, `docs/`, `chore/`, `test/`, `refactor/` | AUTO | IMPORTANTE | `headRefName` casa com `^(feat|fix|hotfix|docs|chore|test|refactor)/` |
 | E1.04 | Exatamente uma label de tipo (Feature, Fix, Documentation, HotFix, HotFeature) | AUTO | IMPORTANTE | `labels` da E1.01 |
 | E1.05 | Label coerente com o prefixo da branch (ex.: `fix/` com label Fix) | AUTO | SUGESTÃO | Comparar E1.03 × E1.04 |
 | E1.06 | Título claro, no imperativo, em português, sem "WIP"/"teste"/"ajustes" | SEMI | IMPORTANTE | `gh pr view $PR -R $REPO --json title` |
