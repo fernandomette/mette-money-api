@@ -1,0 +1,45 @@
+# Confere se o título do Pull Request segue o padrão do projeto.
+#
+# Padrões aceitos:
+#   <tipo>: Etapa XX - Card #N / <título>   ex.: feat: Etapa 01 - Card #10 / componentes base de interface
+#   release: Homolog -> Main                  release periódico homolog -> main
+#   sync: Main -> Homolog                     sincronização depois de um HotFix/HotFeature
+#   chore|docs|ci: <título>                   manutenção que não é card do quadro
+#
+# Tipos: feat, fix, docs, chore, ci, test, refactor.
+# Se o título estiver fora do padrão, o check fica vermelho. Para corrigir, basta editar o
+# título no GitHub (botão "Edit" ao lado do título): o check roda de novo sozinho.
+
+name: Título do PR
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  titulo:
+    name: Título no padrão
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir título
+        env:
+          # O título vem por variável de ambiente (nunca direto no script) para evitar injeção de comandos.
+          TITULO: ${{ github.event.pull_request.title }}
+        run: |
+          card='^(feat|fix|docs|chore|ci|test|refactor): Etapa [0-9]{2} - Card #[0-9]+ / .+$'
+          release='^release: Homolog -> Main$'
+          sync='^sync: Main -> Homolog$'
+          manutencao='^(chore|docs|ci): .+$'
+          if [[ "$TITULO" =~ $card || "$TITULO" =~ $release || "$TITULO" =~ $sync ]]; then
+            echo "Título OK: $TITULO"
+          elif [[ "$TITULO" =~ $manutencao && ! "$TITULO" =~ Etapa ]]; then
+            echo "Título OK (manutenção sem card): $TITULO"
+          else
+            echo "::error::Título fora do padrão: \"$TITULO\""
+            echo "Use: <tipo>: Etapa XX - Card #N / <título>"
+            echo "Ex.: feat: Etapa 01 - Card #10 / componentes base de interface"
+            echo "Releases: 'release: Homolog -> Main'. Sincronização: 'sync: Main -> Homolog'."
+            exit 1
+          fi

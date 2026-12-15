@@ -4,6 +4,11 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+### Padrão de título dos PRs (14/12/2026)
+
+- Novo workflow `.github/workflows/titulo-pr.yml` (check "Título no padrão"): confere se o título do PR segue `<tipo>: Etapa XX - Card #N / <título>`, `release: Homolog -> Main`, `sync: Main -> Homolog` ou `chore|docs|ci: <título>` (manutenção sem card).
+- Padrão registrado no `AGENTS.md`, no modelo de PR e no README.
+
 - Branches mescladas passam a ser apagadas automaticamente (*Automatically delete head branches*); `main` e `homolog` são preservadas pelos rulesets.
 - Label `Release` criada para os PRs `homolog -> main`.
 

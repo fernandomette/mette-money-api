@@ -33,6 +33,7 @@ Branches permanentes: `main` (produção) e `homolog` (homologação). Ambas pro
 - **Urgente** (HotFix, HotFeature): criar a branch a partir da `main` e abrir PR para a `main`; depois abrir PR `main -> homolog` para sincronizar.
 - **Release**: PR `homolog -> main`, aberto periodicamente, com a lista do que entra.
 - Prefixos de branch: `feat/`, `fix/`, `hotfix/`, `docs/`, `chore/`, `test/`.
+- **Título do PR** (conferido pelo check "Título no padrão"): `<tipo>: Etapa XX - Card #N / <título>`, ex.: `feat: Etapa 01 - Card #10 / componentes base de interface`. Release: `release: Homolog -> Main`. Sincronização: `sync: Main -> Homolog`. Manutenção sem card: `chore|docs|ci: <título>`. Tipos: `feat`, `fix`, `docs`, `chore`, `ci`, `test`, `refactor`.
 - Ao terminar: `git push -u origin <branch>` e `gh pr create --base <homolog|main>`, descrição em português, referenciando a issue.
 - **Nunca** fazer merge do PR: o responsável revisa e faz o merge.
 - **Nunca** apagar a branch `homolog`.
