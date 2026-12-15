@@ -2,7 +2,7 @@
 #
 # Padrões aceitos:
 #   <tipo>: Etapa XX - Card #N / <título>   ex.: feat: Etapa 01 - Card #10 / componentes base de interface
-#   release: Homolog -> Main                  release periódico homolog -> main
+#   Homolog -> Main                           release periódico homolog -> main
 #   sync: Main -> Homolog                     sincronização depois de um HotFix/HotFeature
 #   fix|test|refactor|chore|docs|ci: <título> trabalho sem card do quadro (ex.: HotFix urgente);
 #                                             feat sempre tem card
@@ -30,7 +30,7 @@ jobs:
           TITULO: ${{ github.event.pull_request.title }}
         run: |
           card='^(feat|fix|docs|chore|ci|test|refactor): Etapa [0-9]{2} - Card #[0-9]+ / .+$'
-          release='^release: Homolog -> Main$'
+          release='^Homolog -> Main$'
           sync='^sync: Main -> Homolog$'
           manutencao='^(fix|test|refactor|chore|docs|ci): .+$'
           if [[ "$TITULO" =~ $card || "$TITULO" =~ $release || "$TITULO" =~ $sync ]]; then
@@ -41,6 +41,6 @@ jobs:
             echo "::error::Título fora do padrão: \"$TITULO\""
             echo "Use: <tipo>: Etapa XX - Card #N / <título>"
             echo "Ex.: feat: Etapa 01 - Card #10 / componentes base de interface"
-            echo "Releases: 'release: Homolog -> Main'. Sincronização: 'sync: Main -> Homolog'."
+            echo "Releases: 'Homolog -> Main'. Sincronização: 'sync: Main -> Homolog'."
             exit 1
           fi
