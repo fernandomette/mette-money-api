@@ -158,7 +158,7 @@ gh pr create --base homolog --title "feat: Etapa 01 - Card #10 / componentes bas
 
 As tarefas ficam no quadro Kanban compartilhado com o frontend.
 
-Título do PR: `<tipo>: Etapa XX - Card #N / <título>` (etapa e card do quadro). Releases usam `release: Homolog -> Main` e sincronizações `sync: Main -> Homolog`; manutenção sem card usa `chore|docs|ci: <título>`. O check **"Título no padrão"** (`.github/workflows/titulo-pr.yml`) fica vermelho se o título sair do padrão; para corrigir, edite o título no GitHub.
+Título do PR: `<tipo>: Etapa XX - Card #N / <título>` (etapa e card do quadro). Releases usam `release: Homolog -> Main` e sincronizações `sync: Main -> Homolog`; trabalho sem card (ex.: HotFix urgente) usa `fix|test|refactor|chore|docs|ci: <título>`, e `feat` sempre tem card. O check **"Título no padrão"** (`.github/workflows/titulo-pr.yml`) fica vermelho se o título sair do padrão; para corrigir, edite o título no GitHub.
 
 ## Segurança do repositório
 

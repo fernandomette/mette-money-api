@@ -4,7 +4,8 @@
 #   <tipo>: Etapa XX - Card #N / <título>   ex.: feat: Etapa 01 - Card #10 / componentes base de interface
 #   release: Homolog -> Main                  release periódico homolog -> main
 #   sync: Main -> Homolog                     sincronização depois de um HotFix/HotFeature
-#   chore|docs|ci: <título>                   manutenção que não é card do quadro
+#   fix|test|refactor|chore|docs|ci: <título> trabalho sem card do quadro (ex.: HotFix urgente);
+#                                             feat sempre tem card
 #
 # Tipos: feat, fix, docs, chore, ci, test, refactor.
 # Se o título estiver fora do padrão, o check fica vermelho. Para corrigir, basta editar o
@@ -31,11 +32,11 @@ jobs:
           card='^(feat|fix|docs|chore|ci|test|refactor): Etapa [0-9]{2} - Card #[0-9]+ / .+$'
           release='^release: Homolog -> Main$'
           sync='^sync: Main -> Homolog$'
-          manutencao='^(chore|docs|ci): .+$'
+          manutencao='^(fix|test|refactor|chore|docs|ci): .+$'
           if [[ "$TITULO" =~ $card || "$TITULO" =~ $release || "$TITULO" =~ $sync ]]; then
             echo "Título OK: $TITULO"
           elif [[ "$TITULO" =~ $manutencao && ! "$TITULO" =~ Etapa ]]; then
-            echo "Título OK (manutenção sem card): $TITULO"
+            echo "Título OK (sem card): $TITULO"
           else
             echo "::error::Título fora do padrão: \"$TITULO\""
             echo "Use: <tipo>: Etapa XX - Card #N / <título>"
