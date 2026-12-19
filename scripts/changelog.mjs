@@ -6,7 +6,7 @@
 //   node scripts/changelog.mjs pr                    confere o PR: título em PR_TITULO e a saída de
 //                                                    `git diff --name-status --no-renames` na entrada padrão
 //   node scripts/changelog.mjs release [DD/MM/AAAA]  junta os arquivos no CHANGELOG.md e os apaga
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const DIR = 'docs/changelog';
@@ -28,6 +28,10 @@ function readEntries() {
     const file = `${DIR}/${name}`;
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(name)) {
       problems.push(`${file}: use só letras minúsculas sem acento, números e hífen, com final .md.`);
+      return { file, text: '' };
+    }
+    if (!statSync(file).isFile()) {
+      problems.push(`${file}: a pasta só aceita arquivos, sem subpastas.`);
       return { file, text: '' };
     }
     const text = readFileSync(path.join(DIR, name), 'utf8').replace(/\r\n/g, '\n').trim();
@@ -105,5 +109,6 @@ function release(date) {
 const [command, date] = process.argv.slice(2);
 if (command === 'check') check();
 else if (command === 'pr') checkPullRequest();
-else if (command === 'release') release(date ?? new Date().toLocaleDateString('pt-BR'));
+// Fuso fixo: perto da meia-noite, uma máquina em UTC daria a data do dia seguinte.
+else if (command === 'release') release(date ?? new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }));
 else fail(['Uso: node scripts/changelog.mjs <check | pr | release [DD/MM/AAAA]>']);

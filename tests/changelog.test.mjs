@@ -54,6 +54,13 @@ describe('changelog check', () => {
   });
 });
 
+it('changelog check recusa subpasta', () => {
+  mkdirSync(path.join(dir, 'docs/changelog/pasta.md'));
+  const result = run(['check']);
+  expect(result.ok).toBe(false);
+  expect(result.output).toContain('sem subpastas');
+});
+
 describe('changelog pr', () => {
   const title = 'feat: Etapa 01 - Card #14 / telas de acesso';
 
