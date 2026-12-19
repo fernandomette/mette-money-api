@@ -9,7 +9,9 @@
     "db:status": "supabase status",
     "db:test": "supabase test db",
     "test": "vitest run",
-    "check:secrets": "node scripts/check-secrets.mjs"
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "check:changelog": "node scripts/changelog.mjs check",
+    "changelog:release": "node scripts/changelog.mjs release"
   },
   "devDependencies": {
     "supabase": "^3.5.0",

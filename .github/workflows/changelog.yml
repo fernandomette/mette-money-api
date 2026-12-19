@@ -1,0 +1,41 @@
+# Confere se o PR registrou a mudança em `docs/changelog/` (um arquivo por card), e não direto no
+# `docs/CHANGELOG.md`, que só a preparação da release edita. Regras: docs/changelog/README.md.
+#
+# Roda também quando o título é editado, porque o título diz qual é o card.
+
+name: Changelog
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+# Permissão mínima: o job só lê o código.
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    name: Changelog do card
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Baixar o código (com histórico, para comparar com a branch de destino)
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Instalar Node (versão do .nvmrc)
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+
+      - name: Conferir os arquivos do changelog
+        run: node scripts/changelog.mjs check
+
+      - name: Conferir se o PR segue a regra
+        shell: bash # liga o pipefail: se o git falhar, o passo falha
+        env:
+          # O título vem por variável de ambiente (nunca direto no script) para evitar injeção de comandos.
+          PR_TITULO: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git diff --name-status --no-renames "$BASE...HEAD" | node scripts/changelog.mjs pr
