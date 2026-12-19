@@ -123,6 +123,8 @@ O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **cai
 | `npm run db:test` | Testes do banco (RLS, RPCs) |
 | `npm test` | Testes Node (Vitest) |
 | `npm run check:secrets` | Procura arquivos e segredos proibidos |
+| `npm run check:changelog` | Confere o nome e o formato dos arquivos de `docs/changelog/` |
+| `npm run changelog:release` | Junta os arquivos de `docs/changelog/` no `docs/CHANGELOG.md` e os apaga; só na preparação da release |
 
 ## Compatibilidade com o frontend
 
@@ -155,6 +157,8 @@ git switch -c feat/nome-da-tarefa
 git push -u origin feat/nome-da-tarefa
 gh pr create --base homolog --title "feat: Etapa 01 - Card #10 / componentes base de interface"
 ```
+
+**Changelog:** cada PR cria o próprio arquivo em `docs/changelog/` (ex.: `etapa-01-card-14.md`) e não edita o `docs/CHANGELOG.md`, para PRs em paralelo não entrarem em conflito. O check **"Changelog do card"** (`.github/workflows/changelog.yml`) confere. Na release, `npm run changelog:release` junta tudo; o passo a passo está em [`docs/changelog/README.md`](docs/changelog/README.md).
 
 As tarefas ficam no quadro Kanban compartilhado com o frontend.
 

@@ -21,4 +21,4 @@
 - [ ] Compatível com o frontend atual: nenhum campo, parâmetro ou retorno removido ou renomeado
 - [ ] Testes passam (`npm test` e, com banco, `npm run db:test`)
 - [ ] Regras financeiras D01-D32 preservadas (ou divergência registrada para decisão)
-- [ ] `docs/CHANGELOG.md` atualizado
+- [ ] Arquivo do card criado em `docs/changelog/` (ex.: `etapa-01-card-14.md`), sem editar o `docs/CHANGELOG.md`

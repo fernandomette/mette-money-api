@@ -230,7 +230,7 @@ Objetivo: ver funcionando com os próprios olhos.
 
 | ID | Verificação | Tipo | Severidade | Como verificar |
 |---|---|---|---|---|
-| E9.01 | `docs/CHANGELOG.md` atualizado quando muda comportamento | AUTO | IMPORTANTE | Arquivo está no `--name-only`? |
+| E9.01 | Mudança de comportamento registrada em arquivo próprio em `docs/changelog/`, sem editar `docs/CHANGELOG.md` (só a preparação da release edita) | AUTO | IMPORTANTE | Há arquivo de `docs/changelog/` no `--name-only`? |
 | E9.02 | `docs/PLANO_DE_EXECUCAO.md` atualizado ao concluir etapa | AUTO | IMPORTANTE | Idem |
 | E9.03 | README/AGENTS.md atualizados se mudou comando, variável ou fluxo | MANUAL | IMPORTANTE | — |
 | E9.04 | Nova variável de ambiente está no `.env.example` (só o nome) | AUTO | BLOQUEANTE | Novas `process.env.X` / `EXPO_PUBLIC_X` × `.env.example` |
