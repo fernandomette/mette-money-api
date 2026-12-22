@@ -4,18 +4,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Não lançado]
 
+O que ainda não foi lançado fica em [`docs/changelog/`](changelog/README.md), um arquivo por card. `npm run changelog:release` junta tudo aqui.
+
+## [Release 14/12/2026] - PR #63 (homolog -> main)
+
 - Branches mescladas passam a ser apagadas automaticamente (*Automatically delete head branches*); `main` e `homolog` são preservadas pelos rulesets.
 - Label `Release` criada para os PRs `homolog -> main`.
-
-### Título das releases (15/12/2026)
-
-- O check "Título no padrão" passa a aceitar `Homolog -> Main` (sem o prefixo `release:`) como título das releases.
-- Padrão da descrição da release registrado no `AGENTS.md` e no README: um item por PR que entra (título, resumo e labels), e o PR leva as labels de todos esses PRs mais `Release`.
-
-### Padrão de título dos PRs (14/12/2026)
-
-- Novo workflow `.github/workflows/titulo-pr.yml` (check "Título no padrão"): confere se o título do PR segue `<tipo>: Etapa XX - Card #N / <título>`, `release: Homolog -> Main`, `sync: Main -> Homolog` ou `fix|test|refactor|chore|docs|ci: <título>` (trabalho sem card; `feat` sempre tem card).
-- Padrão registrado no `AGENTS.md`, no modelo de PR e no README.
 
 ### Ajustes na revisão automática de PR (14/12/2026)
 

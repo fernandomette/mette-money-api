@@ -13,7 +13,7 @@ A especificação e o roadmap ficam no repositório do frontend: `fernandomette/
 - RLS default deny em toda tabela; testar acesso cruzado entre ambientes.
 - A secret key do Supabase é usada somente no backend; nunca exposta ao frontend.
 - Não executar comandos destrutivos (`supabase db reset`, `git push --force`, etc.) sem aprovação.
-- Não declarar testes aprovados sem executá-los. Ao concluir uma tarefa: atualizar `docs/CHANGELOG.md`.
+- Não declarar testes aprovados sem executá-los. Ao concluir uma tarefa: registrar a mudança em `docs/changelog/`.
 - Conflito com a especificação: registrar divergência e pedir decisão antes de alterar regra financeira aprovada.
 
 ## Compatibilidade com o frontend
@@ -23,7 +23,7 @@ O frontend (`mette-money-app`) é publicado separadamente e valida as respostas 
 - **Nunca** remover ou renomear tabela, coluna, parâmetro ou campo de retorno que o frontend usa.
 - Mudanças são aditivas: novos campos e novas RPCs podem ser criados a qualquer momento.
 - Para retirar algo: (1) o frontend deixa de usar e é publicado; (2) só então a API remove, em outro PR.
-- Toda mudança de contrato é descrita no PR e no `docs/CHANGELOG.md`.
+- Toda mudança de contrato é descrita no PR e no arquivo dele em `docs/changelog/`.
 
 ## Fluxo Git obrigatório (Pull Request)
 
@@ -35,6 +35,7 @@ Branches permanentes: `main` (produção) e `homolog` (homologação). Ambas pro
 - Prefixos de branch: `feat/`, `fix/`, `hotfix/`, `docs/`, `chore/`, `test/`, `refactor/`.
 - **Título do PR** (conferido pelo check "Título no padrão"): `<tipo>: Etapa XX - Card #N / <título>`, ex.: `feat: Etapa 01 - Card #10 / componentes base de interface`. Release: `Homolog -> Main` (descrição com um item por PR que entra: título, resumo e labels; o PR leva as labels de todos esses PRs mais `Release`). Sincronização: `sync: Main -> Homolog`. Sem card (ex.: HotFix urgente): `fix|test|refactor|chore|docs|ci: <título>`; `feat` sempre tem card. Tipos: `feat`, `fix`, `docs`, `chore`, `ci`, `test`, `refactor`. Fonte da regra: `.github/workflows/titulo-pr.yml` (se mudar, mude lá primeiro).
 - Ao terminar: `git push -u origin <branch>` e `gh pr create --base <homolog|main>`, descrição em português, referenciando a issue.
+- **Changelog**: cada PR cria o próprio arquivo em `docs/changelog/` (ex.: `etapa-01-card-14.md`) e **não** edita o `docs/CHANGELOG.md`. Antes da release, `npm run changelog:release` junta os arquivos, em um PR `chore: changelog da release DD/MM/AAAA` para a `homolog`. Regras: `docs/changelog/README.md`.
 - **Nunca** fazer merge do PR: o responsável revisa e faz o merge.
 - **Nunca** apagar a branch `homolog`.
 - Tags de versão somente depois do merge na `main`.
