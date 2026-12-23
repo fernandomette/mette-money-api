@@ -46,7 +46,8 @@ Branches permanentes: `main` (produção) e `homolog` (homologação). Ambas pro
 npm run db:start            # Supabase local (Docker)
 npm run db:status           # URLs e chaves locais
 npm run db:test             # testes do banco (pgTAP)
-npm test                    # testes Node (Vitest)
+npm test                    # testes unitários (Vitest, sem banco)
+npm run test:integracao     # testes de integração (Vitest + Supabase local ligado)
 npm run check:secrets
 npx supabase migration new <nome>
 ```
