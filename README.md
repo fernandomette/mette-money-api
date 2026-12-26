@@ -120,11 +120,31 @@ O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **cai
 | Script | O que faz |
 |---|---|
 | `npm run db:start` / `db:stop` / `db:status` | Liga, desliga e mostra o Supabase local |
-| `npm run db:test` | Testes do banco (RLS, RPCs) |
-| `npm test` | Testes Node (Vitest) |
+| `npm run db:test` | Testes do banco (RLS, RPCs), em pgTAP; exige o Supabase local ligado |
+| `npm test` | Testes unitários (Vitest), sem banco |
+| `npm run test:integracao` | Testes de integração (Vitest): chamam a API local como o app chamaria; exige o Supabase local ligado |
 | `npm run check:secrets` | Procura arquivos e segredos proibidos |
 | `npm run check:changelog` | Confere o nome e o formato dos arquivos de `docs/changelog/` |
 | `npm run changelog:release` | Junta os arquivos de `docs/changelog/` no `docs/CHANGELOG.md` e os apaga; só na preparação da release |
+
+## Testes automáticos no GitHub (CI)
+
+Todo PR para `homolog` ou `main`, e todo merge nelas, roda `.github/workflows/ci.yml` numa máquina temporária do GitHub. O check se chama **"Testes de banco e integração"** e faz, em ordem:
+
+1. instala as dependências, procura segredos e roda os testes unitários;
+2. liga o Supabase local (só banco, login e API) e aplica as migrations do zero;
+3. roda os testes de banco (`supabase/tests/`) e os de integração (`tests/integracao/`);
+4. desliga tudo e descarta o banco.
+
+Não usa secret, projeto na nuvem nem dado real. Para repetir os testes na sua máquina, com o Docker ligado:
+
+```bash
+npm run db:start
+npm run db:test
+npm run test:integracao
+```
+
+Os testes de integração criam usuários fictícios e os apagam no fim. Eles leem o endereço e as chaves direto do Supabase local (não precisam do `.env`) e se recusam a rodar contra um endereço remoto.
 
 ## Compatibilidade com o frontend
 
@@ -184,7 +204,9 @@ supabase/migrations/    tabelas, RLS e RPCs (SQL versionado)
 supabase/tests/         testes do banco (isolamento, saldos, concorrência)
 supabase/seed.sql       dados fictícios
 netlify/functions/      backend Node (convites, e-mail, backup, IA futura)
-tests/                  testes Node
+tests/                  testes unitários (sem banco)
+tests/integracao/       testes de integração (API local, usuários fictícios)
+.github/workflows/      CI e conferências automáticas dos PRs
 scripts/                verificador de segredos
 .githooks/              hooks do Git
 docs/                   changelog da API

@@ -9,11 +9,13 @@
     "db:status": "supabase status",
     "db:test": "supabase test db",
     "test": "vitest run",
+    "test:integracao": "vitest run --config vitest.integracao.config.mts",
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:changelog": "node scripts/changelog.mjs check",
     "changelog:release": "node scripts/changelog.mjs release"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "supabase": "^3.5.0",
     "vitest": "^5.1.2"
   },

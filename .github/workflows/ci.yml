@@ -1,0 +1,78 @@
+# Integração contínua (CI) da API.
+#
+# Quando roda:
+#   - Em todo Pull Request para `homolog` ou `main` (inclusive a cada commit novo no PR).
+#   - Em todo push que chega a `homolog` ou `main` (ou seja, depois de cada merge).
+#
+# O que faz: liga um Supabase dentro da máquina temporária do GitHub, aplica as migrations do zero
+# e roda os testes de banco (pgTAP) e de integração (Vitest). Se qualquer passo falhar, o job fica
+# vermelho. Com o check marcado como obrigatório nos rulesets, o merge fica bloqueado.
+#
+# Continua "somente local": não há projeto Supabase na nuvem, deploy nem secret. O banco só tem
+# dados fictícios e é descartado no fim, por isso o `supabase db reset` é seguro aqui.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [homolog, main]
+  push:
+    branches: [homolog, main]
+
+# Um commit novo no mesmo PR cancela a execução anterior, que ficou desatualizada.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# Permissão mínima: o job só lê o código.
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    # Este nome é o que aparece na lista de checks e o que se marca como obrigatório no ruleset.
+    name: Testes de banco e integração
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v6
+
+      - name: Instalar Node (versão do .nvmrc)
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependências (npm ci)
+        run: npm ci --no-audit --no-fund
+
+      # As checagens rápidas vêm antes: se falharem, nem se gasta tempo ligando o banco.
+      - name: Verificar segredos
+        run: npm run check:secrets
+
+      - name: Testes unitários (Vitest, sem banco)
+        run: npm test
+
+      # Ficam ligados só o banco, o login (gotrue), a API REST (postgrest) e a porta de entrada
+      # (kong). Se um card passar a usar outro serviço (ex.: storage), tire-o desta lista.
+      # A saída normal é descartada porque mostra as chaves locais; os erros continuam no log.
+      - name: Ligar o Supabase local
+        run: >-
+          npx supabase start
+          --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          > /dev/null
+
+      - name: Aplicar as migrations e o seed do zero
+        run: npx supabase db reset
+
+      - name: Testes de banco (pgTAP)
+        run: npm run db:test
+
+      - name: Testes de integração (Vitest contra a API local)
+        run: npm run test:integracao
+
+      - name: Desligar o Supabase local
+        if: always()
+        run: npx supabase stop --no-backup
