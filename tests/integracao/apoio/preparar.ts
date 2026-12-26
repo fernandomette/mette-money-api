@@ -6,6 +6,7 @@ declare module 'vitest' {
     apiUrl: string;
     chavePublica: string;
     chaveSecreta: string;
+    bancoUrl: string;
   }
 }
 
@@ -16,15 +17,17 @@ const HOSTS_LOCAIS = ['127.0.0.1', 'localhost'];
 export default function preparar(project: TestProject) {
   const status = lerStatus();
   const apiUrl = exigir(status, 'API_URL');
+  const bancoUrl = exigir(status, 'DB_URL');
 
   // Os testes criam e apagam usuários: nunca podem apontar para um banco remoto.
-  if (!HOSTS_LOCAIS.includes(new URL(apiUrl).hostname)) {
+  if (![apiUrl, bancoUrl].every((url) => HOSTS_LOCAIS.includes(new URL(url).hostname))) {
     throw new Error('Os testes de integração só rodam contra o Supabase local (127.0.0.1).');
   }
 
   project.provide('apiUrl', apiUrl);
   project.provide('chavePublica', exigir(status, 'PUBLISHABLE_KEY'));
   project.provide('chaveSecreta', exigir(status, 'SECRET_KEY'));
+  project.provide('bancoUrl', bancoUrl);
 }
 
 function lerStatus(): Record<string, string> {
