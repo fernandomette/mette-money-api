@@ -18,11 +18,11 @@ A especificação e o roadmap ficam no repositório do frontend: `fernandomette/
 
 ## Acesso a dados (D33 a D35)
 
-Regras aprovadas em 28/12/2026, válidas para todo card novo. A base é o card #73 (backend, Drizzle e `app_backend`, feito) e o #74 (exclusão lógica, autoria e auditoria); o #5 e os seguintes dependem dos dois. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
+Regras aprovadas em 28/12/2026, válidas para todo card novo. A base é o card #73 (backend, Drizzle e `app_backend`) e o #74 (exclusão lógica, autoria e auditoria), os dois feitos; o #5 e os seguintes dependem dos dois. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
 
 **Caminho único (D33):** app -> backend Node (`netlify/functions`) -> Drizzle ORM -> PostgreSQL.
 
-- O backend confere o login, valida a entrada com Zod e só então abre a transação. Dentro dela, informa ao banco quem está agindo.
+- O backend confere o login, valida a entrada com Zod e só então abre a transação. Dentro dela, informa ao banco quem está agindo e o `request_id` da chamada.
 - A conexão usa `app_backend`: não é dono das tabelas, não ignora RLS e tem só as permissões necessárias. Nunca conectar o backend como `postgres` ou outro papel que ignore RLS.
 - Regras de RLS são escritas para o `app_backend`. `anon` e `authenticated` continuam sem acesso às tabelas.
 - Usuário e sessão saem do login conferido, nunca do que o cliente enviou. O ambiente pedido só vale depois de conferido o vínculo ativo com ele.
@@ -53,10 +53,28 @@ Restrições, RLS e gatilhos continuam no banco como última defesa.
 **Exclusão, autoria e auditoria (D35):**
 
 - Nunca usar `DELETE` em tabela do projeto. Apagar é preencher `deleted_at` e `deleted_by`; `status = 'inativo'` é pausar.
-- Tabela nova nasce com `created_at`, `updated_at`, `deleted_at`, `created_by`, `updated_by` e `deleted_by`, sem `DELETE` para o backend, com o gatilho que o recusa e com o gatilho de auditoria.
+- Tabela nova: em `tabelas.ts`, espalhe `...controle` nas colunas e `...chavesDosAutores('nome', t)` nas restrições. Na migration à mão, crie os quatro gatilhos:
+
+  ```sql
+  create trigger set_updated_at before update on public.tabela
+    for each row execute function private.set_updated_at();
+  create trigger registrar_autoria before insert or update on public.tabela
+    for each row execute function private.registrar_autoria();
+  -- Chave primária e, depois, as colunas cujo valor pode ser gravado. Nunca segredo nem dado pessoal.
+  create trigger auditar after insert or update on public.tabela
+    for each row execute function private.auditar('id', 'workspace_id,status');
+  create trigger sem_exclusao before delete or truncate on public.tabela
+    for each statement execute function private.recusar_exclusao();
+  ```
+
+  Quem confere é `supabase/tests/exclusao_e_auditoria.test.sql`, pelo catálogo do banco.
+- Coluna nova só entra na auditoria se for posta na lista do gatilho `auditar`: decida em cada migration.
+- O autor vem de `auth.uid()`, no gatilho. O backend não envia `created_by`, `updated_by` nem `deleted_by`, e não recebe permissão nessas colunas. Sem usuário na transação, o autor fica vazio.
+- Nenhuma chave estrangeira com `cascade` ou `set null`.
+- Regra de RLS de leitura com `deleted_at is null` faz o PostgreSQL recusar (42501) o próprio `UPDATE` que preenche `deleted_at`. O card que liberar exclusão ao backend precisa resolver isso e testar.
 - Consulta comum não devolve linha com `deleted_at` preenchido. Índice único considera só as linhas não apagadas, quando fizer sentido.
 - `audit_logs` e `security_events` só recebem inclusões (sem `updated_at` nem `deleted_at`) e nunca guardam segredo.
-- Movimento conciliado é estornado. Sair da conta encerra a linha de `device_sessions`.
+- Movimento conciliado é estornado. Sair da conta encerra a linha de `device_sessions` (`revoked_at`), e linha encerrada não reabre.
 
 ## Compatibilidade com o frontend
 

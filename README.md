@@ -27,7 +27,7 @@ mette-money-app  <── dados ────────────────�
 
 O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
 
-> **Situação em 28/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. Faltam a exclusão lógica, a autoria e a auditoria (card [#74](https://github.com/fernandomette/mette-money-api/issues/74)) e as regras de RLS entre ambientes (card [#5](https://github.com/fernandomette/mette-money-api/issues/5)). O app ainda não chama o backend.
+> **Situação em 28/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. O banco já recusa `DELETE`, registra o autor de cada mudança e grava a auditoria. Faltam as regras de RLS entre ambientes (card [#5](https://github.com/fernandomette/mette-money-api/issues/5)). O app ainda não chama o backend.
 
 ## Decisões de acesso a dados (D33 a D35)
 
@@ -141,6 +141,28 @@ O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nun
 
 Gatilhos, permissões, funções e chaves conferidas só no fim da transação não cabem na descrição em TypeScript. Para eles, `npm run db:generate -- --custom --name nome_da_mudanca` cria uma migration vazia, com SQL escrito à mão. Migration já aplicada não muda.
 
+**Tabela nova** precisa das seis colunas de controle e dos quatro gatilhos (receita no [AGENTS.md](AGENTS.md)). Se faltar algum, `npm run db:test` diz qual tabela está incompleta.
+
+## Exclusão, autoria e auditoria
+
+| Pergunta | Resposta |
+|---|---|
+| Como apagar uma linha? | Preenchendo `deleted_at`. `DELETE` e `TRUNCATE` são recusados com `exclusao_proibida`, até para o administrador do banco. `status = 'inativo'` é outra coisa: pausar |
+| Quem preenche o autor? | O banco, com o usuário do login conferido. O valor enviado no comando é ignorado |
+| E sem usuário (seed, administração, serviço de login)? | O autor fica vazio, e `db_role`, em `audit_logs`, mostra por qual usuário do banco a mudança entrou |
+| O que vai para `audit_logs`? | Autor, tabela, id, ação (`criar`, `alterar`, `apagar`, `restaurar`), nomes das colunas que mudaram, antes e depois, data e `request_id` |
+| O que fica de fora? | Hash, token, código, e-mail, nome de pessoa e de aparelho. Se um deles mudar, aparece só o nome da coluna |
+| E quando a pessoa sai da conta? | A linha de `device_sessions` é encerrada (`revoked_at`) na mesma hora e não reabre |
+
+Para ver as últimas mudanças, no **SQL Editor** do Studio local (endereço em `npm run db:status`):
+
+```sql
+select created_at, actor_id, db_role, entidade, acao, campos, antes, depois, request_id
+from private.audit_logs order by created_at desc limit 20;
+```
+
+O `request_id` é o mesmo do cabeçalho `x-request-id` da resposta e do log de erro do backend.
+
 ## Scripts
 
 | Script | O que faz |
@@ -177,7 +199,7 @@ npm run db:test
 npm run test:integracao
 ```
 
-Os testes de integração criam usuários fictícios e os apagam no fim. O backend testado usa o `.env`; o resto vem direto do Supabase local. Eles se recusam a rodar contra um endereço remoto.
+Os testes de integração criam usuários fictícios novos a cada execução. Os que têm perfil ficam no banco local, porque nada pode ser apagado; isso não atrapalha as próximas execuções. O backend testado usa o `.env`; o resto vem direto do Supabase local. Eles se recusam a rodar contra um endereço remoto.
 
 Para conferir se `src/banco/tabelas.ts` e o banco são iguais, um dos testes cria as tabelas em TypeScript num banco temporário, compara as duas descrições feitas pelo PostgreSQL e apaga o temporário.
 
@@ -239,7 +261,7 @@ src/banco/tabelas.ts    tabelas e regras de RLS descritas em TypeScript
 src/                    login, conexão, transação e respostas do backend
 netlify/functions/      rotas do backend, um arquivo por rota
 supabase/migrations/    tabelas, RLS, gatilhos e permissões (SQL versionado)
-supabase/tests/         testes do banco (isolamento, saldos, concorrência)
+supabase/tests/         testes do banco (isolamento, exclusão, autoria e auditoria)
 supabase/seed.sql       dados fictícios
 tests/                  testes unitários (sem banco)
 tests/integracao/       testes de integração (API e backend locais, usuários fictícios)
