@@ -9,14 +9,15 @@ let banco: Banco | undefined;
 const bancoDoBackend = () => (banco ??= criarBanco(lerConfiguracao().DATABASE_URL));
 
 /**
- * Único caminho das rotas até o banco: abre uma transação, informa quem está agindo e executa a
- * operação. Se algo falhar, tudo é desfeito.
+ * Único caminho das rotas até o banco: abre uma transação, informa quem está agindo e em qual chamada
+ * e executa a operação. Os gatilhos de autoria e de auditoria leem esses dois valores. Se algo
+ * falhar, tudo é desfeito.
  *
- * O `true` do `set_config` faz a identidade valer só até o fim desta transação. Sem ele, ela ficaria
+ * O `true` do `set_config` faz os valores valerem só até o fim desta transação. Sem ele, ficariam
  * na conexão, que é reaproveitada, e a próxima chamada agiria em nome da pessoa errada.
  */
 export function comoUsuario<T>(
-  { usuarioId, sessaoId }: Identidade,
+  { usuarioId, sessaoId, requestId }: Identidade,
   operacao: (tx: Transacao) => Promise<T>,
   conexao: Banco = bancoDoBackend(),
 ): Promise<T> {
@@ -24,7 +25,9 @@ export function comoUsuario<T>(
   const identidade = JSON.stringify({ sub: usuarioId, session_id: sessaoId });
 
   return conexao.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('request.jwt.claims', ${identidade}, true)`);
+    await tx.execute(sql`
+      select set_config('request.jwt.claims', ${identidade}, true),
+             set_config('app.request_id', ${requestId}, true)`);
     return operacao(tx);
   });
 }

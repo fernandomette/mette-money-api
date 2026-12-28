@@ -17,6 +17,18 @@ describe('respostas do backend', () => {
     expect(await resposta.json()).toEqual({ ok: true });
   });
 
+  it('sorteia o request_id e ignora o que vier na chamada', async () => {
+    const recebidos: string[] = [];
+    const operacao = rota('GET', async (_, requestId) => ({ total: recebidos.push(requestId) }));
+    const enviado = '00000000-0000-4000-8000-000000000001';
+    const resposta = await operacao(
+      new Request('http://127.0.0.1/api/teste', { headers: { 'x-request-id': enviado } }),
+    );
+
+    expect(recebidos).toEqual([resposta.headers.get('x-request-id')]);
+    expect(recebidos).not.toContain(enviado);
+  });
+
   it('erro inesperado não vaza detalhe na resposta nem no log', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const causa = Object.assign(new Error('senha=segredo'), { code: '42501' });

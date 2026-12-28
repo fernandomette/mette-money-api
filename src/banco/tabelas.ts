@@ -4,16 +4,18 @@
 // O teste tests/integracao/tabelas.test.ts compara este arquivo com o banco. O que o Drizzle não
 // descreve (gatilhos, permissões, funções e chave conferida no fim da transação) fica nas migrations.
 //
-// Os motivos de cada regra estão comentados nas migrations dos cards #2, #3 e #4.
+// Os motivos de cada regra estão comentados nas migrations dos cards #2, #3, #4 e #74.
 
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   customType,
   foreignKey,
   index,
   integer,
+  jsonb,
   pgPolicy,
   pgRole,
   pgSchema,
@@ -31,18 +33,43 @@ export const appBackend = pgRole('app_backend').existing();
 
 export const privado = pgSchema('private');
 
-// Tabelas do Supabase Auth, só como alvo de chave estrangeira. Sem `export`, o Drizzle Kit não
-// tenta criá-las.
+// Tabela do Supabase Auth, só como alvo de chave estrangeira. Sem `export`, o Drizzle Kit não
+// tenta criá-la.
 const auth = pgSchema('auth');
 const authUsers = auth.table('users', { id: uuid().primaryKey() });
-const authSessions = auth.table('sessions', { id: uuid().primaryKey() });
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
 const instante = (nome: string) => timestamp(nome, { withTimezone: true });
 
 const criacao = { createdAt: instante('created_at').notNull().defaultNow() };
-// `updated_at` é preenchido pelo gatilho `set_updated_at`; o backend não o envia.
-const datas = { ...criacao, updatedAt: instante('updated_at').notNull().defaultNow() };
+
+/**
+ * Colunas de toda tabela do projeto (D35), menos os históricos `audit_logs` e `security_events`.
+ * Quem preenche as datas de alteração e os três autores são os gatilhos, com o usuário da transação;
+ * o backend não os envia. Para apagar, o backend preenche só `deletedAt`.
+ */
+const controle = {
+  ...criacao,
+  updatedAt: instante('updated_at').notNull().defaultNow(),
+  deletedAt: instante('deleted_at'),
+  createdBy: uuid('created_by'),
+  updatedBy: uuid('updated_by'),
+  deletedBy: uuid('deleted_by'),
+};
+
+/** Os três autores apontam para um perfil. Tabela nova usa isto junto com `controle`. */
+const chavesDosAutores = (
+  tabela: string,
+  t: Record<'createdBy' | 'updatedBy' | 'deletedBy', AnyPgColumn>,
+  perfil: AnyPgColumn = profiles.authUserId,
+) =>
+  [t.createdBy, t.updatedBy, t.deletedBy].map((coluna) =>
+    foreignKey({
+      name: `${tabela}_${coluna.name}_fkey`,
+      columns: [coluna],
+      foreignColumns: [perfil],
+    }).onDelete('restrict'),
+  );
 
 // ---------------------------------------------------------------------------
 // Card #2: identidade
@@ -54,9 +81,10 @@ export const profiles = pgTable(
     authUserId: uuid('auth_user_id').primaryKey(),
     nome: text().notNull(),
     status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
-    ...datas,
+    ...controle,
   },
   (t) => [
+    ...chavesDosAutores('profiles', t, t.authUserId),
     foreignKey({
       name: 'profiles_auth_user_id_fkey',
       columns: [t.authUserId],
@@ -68,13 +96,13 @@ export const profiles = pgTable(
     pgPolicy('backend_le_o_proprio_perfil', {
       for: 'select',
       to: appBackend,
-      using: sql`auth_user_id = (select auth.uid())`,
+      using: sql`auth_user_id = (select auth.uid()) and deleted_at is null`,
     }),
     pgPolicy('backend_altera_o_proprio_perfil_ativo', {
       for: 'update',
       to: appBackend,
-      using: sql`auth_user_id = (select auth.uid()) and status = 'ativo'`,
-      withCheck: sql`auth_user_id = (select auth.uid()) and status = 'ativo'`,
+      using: sql`auth_user_id = (select auth.uid()) and status = 'ativo' and deleted_at is null`,
+      withCheck: sql`auth_user_id = (select auth.uid()) and status = 'ativo' and deleted_at is null`,
     }),
   ],
 ).enableRLS();
@@ -85,9 +113,10 @@ export const userPrivileges = privado
     {
       authUserId: uuid('auth_user_id').primaryKey(),
       isAdmin: boolean('is_admin').notNull().default(false),
-      ...datas,
+      ...controle,
     },
     (t) => [
+      ...chavesDosAutores('user_privileges', t),
       foreignKey({
         name: 'user_privileges_auth_user_id_fkey',
         columns: [t.authUserId],
@@ -115,9 +144,10 @@ export const workspaces = pgTable(
     baseCurrency: text('base_currency', { enum: ['BRL', 'USD', 'EUR'] }).notNull().default('BRL'),
     timezone: text().notNull().default('America/Sao_Paulo'),
     status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
-    ...datas,
+    ...controle,
   },
   (t) => [
+    ...chavesDosAutores('workspaces', t),
     foreignKey({
       name: 'workspaces_owner_id_fkey',
       columns: [t.ownerId],
@@ -141,9 +171,10 @@ export const workspaceMembers = pgTable(
     userId: uuid('user_id').notNull(),
     role: text({ enum: ['membro', 'admin', 'proprietario'] }).notNull().default('membro'),
     status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
-    ...datas,
+    ...controle,
   },
   (t) => [
+    ...chavesDosAutores('workspace_members', t),
     primaryKey({ name: 'workspace_members_pkey', columns: [t.workspaceId, t.userId] }),
     unique('workspace_members_workspace_id_user_id_role_key').on(t.workspaceId, t.userId, t.role),
     foreignKey({
@@ -159,6 +190,7 @@ export const workspaceMembers = pgTable(
     check('workspace_members_role_check', sql`role in ('membro', 'admin', 'proprietario')`),
     check('workspace_members_status_check', sql`status in ('ativo', 'inativo')`),
     check('proprietario_sempre_ativo', sql`role <> 'proprietario' or status = 'ativo'`),
+    check('proprietario_nunca_apagado', sql`role <> 'proprietario' or deleted_at is null`),
     index('workspace_members_user_id_idx').on(t.userId),
     uniqueIndex('workspace_members_um_proprietario_idx')
       .on(t.workspaceId)
@@ -181,9 +213,10 @@ export const workspaceInvitations = privado
       tokenHash: bytea('token_hash').notNull().unique('workspace_invitations_token_hash_key'),
       expiresAt: instante('expires_at').notNull().default(daquiA7Dias),
       status: text({ enum: ['pendente', 'aceito', 'revogado'] }).notNull().default('pendente'),
-      ...datas,
+      ...controle,
     },
     (t) => [
+      ...chavesDosAutores('workspace_invitations', t),
       foreignKey({
         name: 'workspace_invitations_workspace_id_fkey',
         columns: [t.workspaceId],
@@ -199,7 +232,7 @@ export const workspaceInvitations = privado
       check('validade_de_ate_7_dias', validadeDeAte7Dias),
       uniqueIndex('workspace_invitations_um_pendente_idx')
         .on(t.workspaceId, t.email)
-        .where(sql`status = 'pendente'`),
+        .where(sql`status = 'pendente' and deleted_at is null`),
     ],
   )
   .enableRLS();
@@ -215,9 +248,10 @@ export const workspaceCreationGrants = privado
       expiresAt: instante('expires_at').notNull().default(daquiA7Dias),
       consumedAt: instante('consumed_at'),
       revokedAt: instante('revoked_at'),
-      ...datas,
+      ...controle,
     },
     (t) => [
+      ...chavesDosAutores('workspace_creation_grants', t),
       foreignKey({
         name: 'workspace_creation_grants_user_id_fkey',
         columns: [t.userId],
@@ -250,9 +284,10 @@ export const userDevices = privado
         .unique('user_devices_credential_hash_key'),
       verifiedAt: instante('verified_at'),
       revokedAt: instante('revoked_at'),
-      ...datas,
+      ...controle,
     },
     (t) => [
+      ...chavesDosAutores('user_devices', t),
       foreignKey({
         name: 'user_devices_user_id_fkey',
         columns: [t.userId],
@@ -268,6 +303,7 @@ export const userDevices = privado
         'user_devices_browser_check',
         sql`btrim(browser) <> '' and char_length(browser) <= 120`,
       ),
+      check('apagado_so_revogado', sql`deleted_at is null or revoked_at is not null`),
       check('user_devices_credential_hash_check', sql`octet_length(credential_hash) = 32`),
       index('user_devices_user_id_idx').on(t.userId),
     ],
@@ -281,17 +317,15 @@ export const deviceSessions = privado
       id: uuid().primaryKey().defaultRandom(),
       userId: uuid('user_id').notNull(),
       deviceId: uuid('device_id').notNull(),
+      // Id em `auth.sessions`, sem chave estrangeira: a linha continua aqui depois que a pessoa sai da
+      // conta. Quem confere se o login existe e é do mesmo usuário é o gatilho `conferir_sessao`.
       sessionId: uuid('session_id').notNull(),
       expiresAt: instante('expires_at').notNull().default(sql`now() + interval '720 hours'`),
       revokedAt: instante('revoked_at'),
-      ...datas,
+      ...controle,
     },
     (t) => [
-      foreignKey({
-        name: 'device_sessions_session_id_fkey',
-        columns: [t.sessionId],
-        foreignColumns: [authSessions.id],
-      }).onDelete('cascade'),
+      ...chavesDosAutores('device_sessions', t),
       foreignKey({
         name: 'sessao_do_dono_do_dispositivo',
         columns: [t.deviceId, t.userId],
@@ -301,6 +335,8 @@ export const deviceSessions = privado
         'validade_de_ate_30_dias',
         sql`expires_at > created_at and expires_at <= created_at + interval '720 hours'`,
       ),
+      // Com ela, "não revogada" já quer dizer "não apagada", inclusive no índice abaixo.
+      check('apagada_so_encerrada', sql`deleted_at is null or revoked_at is not null`),
       uniqueIndex('device_sessions_uma_por_sessao_idx')
         .on(t.sessionId)
         .where(sql`revoked_at is null`),
@@ -320,9 +356,10 @@ export const securityChallenges = privado
       expiresAt: instante('expires_at').notNull(),
       tentativas: integer().notNull().default(0),
       consumedAt: instante('consumed_at'),
-      ...datas,
+      ...controle,
     },
     (t) => [
+      ...chavesDosAutores('security_challenges', t),
       foreignKey({
         name: 'security_challenges_user_id_fkey',
         columns: [t.userId],
@@ -368,6 +405,44 @@ export const securityEvents = privado
       ),
       check('security_events_resultado_check', sql`resultado in ('sucesso', 'falha')`),
       index('security_events_actor_id_created_at_idx').on(t.actorId, t.createdAt.desc().nullsFirst()),
+    ],
+  )
+  .enableRLS();
+
+// ---------------------------------------------------------------------------
+// Card #74: auditoria
+// ---------------------------------------------------------------------------
+
+/** Histórico das alterações, gravado só pelo gatilho `auditar`. O backend não escreve aqui. */
+export const auditLogs = privado
+  .table(
+    'audit_logs',
+    {
+      id: uuid().primaryKey().defaultRandom(),
+      // Vazio quando não há usuário na transação; `db_role` diz então de onde veio a mudança.
+      actorId: uuid('actor_id'),
+      dbRole: text('db_role').notNull(),
+      entidade: text().notNull(),
+      // Chave primária da linha. Se for composta, os valores vêm separados por "/".
+      entidadeId: text('entidade_id').notNull(),
+      acao: text({ enum: ['criar', 'alterar', 'apagar', 'restaurar'] }).notNull(),
+      // Nomes das colunas que mudaram, inclusive as que não têm o valor gravado.
+      campos: text().array(),
+      antes: jsonb(),
+      depois: jsonb().notNull(),
+      requestId: uuid('request_id'),
+      // Hora do relógio, e não da transação, para manter a ordem do que aconteceu dentro dela.
+      createdAt: instante('created_at').notNull().default(sql`clock_timestamp()`),
+    },
+    (t) => [
+      foreignKey({
+        name: 'audit_logs_actor_id_fkey',
+        columns: [t.actorId],
+        foreignColumns: [profiles.authUserId],
+      }).onDelete('restrict'),
+      check('audit_logs_acao_check', sql`acao in ('criar', 'alterar', 'apagar', 'restaurar')`),
+      index('audit_logs_entidade_idx').on(t.entidade, t.entidadeId, t.createdAt),
+      index('audit_logs_actor_id_created_at_idx').on(t.actorId, t.createdAt),
     ],
   )
   .enableRLS();

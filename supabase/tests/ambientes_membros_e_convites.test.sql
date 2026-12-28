@@ -32,7 +32,7 @@ insert into public.workspace_members (workspace_id, user_id, role) values
 select lives_ok('set constraints all immediate', 'ambiente com o seu proprietário é aceito');
 set constraints all deferred;
 select results_eq(
-  $$ select tipo, base_currency, timezone from public.workspaces where nome = 'Casa Fictícia' $$,
+  $$ select tipo, base_currency, timezone from public.workspaces where id = '00000000-0000-4000-8000-000000000001' $$,
   $$ values ('familiar', 'BRL', 'America/Sao_Paulo') $$, 'ambiente novo é familiar, em reais e no fuso de São Paulo'
 );
 select throws_ok(comando, codigo, null, caso)
@@ -43,7 +43,7 @@ from (values
   ('ambiente: fuso inexistente é recusado', '22023', $$ update public.workspaces set timezone = 'America/Lugar_Nenhum' $$),
   ('ambiente: fuso que não é um nome é recusado', '23514', $$ update public.workspaces set timezone = 'ABC+3' $$),
   ('ambiente: status desconhecido é recusado', '23514', $$ update public.workspaces set status = 'suspenso' $$),
-  ('ambiente com vínculo não é apagado', '23503', $$ delete from public.workspaces $$),
+  ('ambiente não é apagado', 'P0001', $$ delete from public.workspaces $$),
   ('vínculo: papel desconhecido é recusado', '23514', $$ update public.workspace_members set role = 'visitante' $$),
   ('vínculo repetido no mesmo ambiente é recusado', '23505', $$ insert into public.workspace_members (workspace_id, user_id)
      values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a') $$)
@@ -57,7 +57,7 @@ from (values
   ('owner_id não aponta para quem não é proprietário', '23503',
     $$ update public.workspaces set owner_id = '00000000-0000-4000-8000-00000000000b' $$),
   ('proprietário não é rebaixado sem transferir a posse', '23503', $$ update public.workspace_members set role = 'membro' $$),
-  ('proprietário não é removido', '23503', $$ delete from public.workspace_members $$),
+  ('proprietário não é apagado', '23514', $$ update public.workspace_members set deleted_at = now() $$),
   ('proprietário não é inativado', '23514', $$ update public.workspace_members set status = 'inativo' $$),
   ('ambiente não tem dois proprietários', '23505', $$ insert into public.workspace_members (workspace_id, user_id, role)
      values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000b', 'proprietario') $$)
@@ -157,7 +157,7 @@ select results_eq(
   'T05: depois de tudo, existe só o vínculo do convite válido'
 );
 select results_eq(
-  'select status from private.workspace_invitations', array['aceito'], 'convite usado fica como aceito'
+  $$ select status from private.workspace_invitations where workspace_id = '00000000-0000-4000-8000-000000000001' $$, array['aceito'], 'convite usado fica como aceito'
 );
 
 -- Convite novo não reativa nem muda o papel de quem já tem vínculo, e continua pendente.

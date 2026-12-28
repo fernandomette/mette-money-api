@@ -32,15 +32,15 @@ insert into private.security_events (actor_id, tipo, target_id, resultado) value
 
 -- 1. Valores iniciais: nada nasce aprovado
 select results_eq(
-  'select verified_at, revoked_at from private.user_devices',
+  $$ select verified_at, revoked_at from private.user_devices where user_id = '00000000-0000-4000-8000-00000000000a' $$,
   $$ values (null::timestamptz, null::timestamptz) $$, 'dispositivo novo não nasce aprovado'
 );
 select results_eq(
-  'select expires_at = now() + interval $$720 hours$$ from private.device_sessions',
+  $$ select expires_at = now() + interval '720 hours' from private.device_sessions where user_id = '00000000-0000-4000-8000-00000000000a' $$,
   array[true], 'sessão liberada vale 30 dias por padrão'
 );
 select results_eq(
-  'select tentativas, consumed_at from private.security_challenges',
+  $$ select tentativas, consumed_at from private.security_challenges where user_id = '00000000-0000-4000-8000-00000000000a' $$,
   $$ values (0, null::timestamptz) $$, 'desafio começa sem tentativas e sem uso'
 );
 select col_hasnt_default('private', 'security_challenges', 'expires_at', 'validade do código é sempre informada');
@@ -54,7 +54,7 @@ from (values
     $$ update private.user_devices set credential_hash = convert_to(private.gerar_token(), 'UTF8') $$),
   ('dispositivo: credencial repetida é recusada', '23505', $$ insert into private.user_devices (user_id, nome, tipo, credential_hash)
      values ('00000000-0000-4000-8000-00000000000b', 'Outro', 'outro', private.hash_token('credencial')) $$),
-  ('dispositivo com sessão não é apagado', '23503', $$ delete from private.user_devices $$),
+  ('dispositivo não é apagado', 'P0001', $$ delete from private.user_devices $$),
   ('sessão: login inexistente é recusado', '23503', $$ insert into private.device_sessions (user_id, device_id, session_id)
      values ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000d1', gen_random_uuid()) $$),
   ('sessão: validade acima de 30 dias é recusada', '23514',
@@ -80,15 +80,18 @@ from (values
   ('dispositivo com sessão não troca de dono', $$ update private.user_devices set user_id = '00000000-0000-4000-8000-00000000000b' $$)
 ) as t(caso, comando);
 
--- 4. Revogar permite liberar de novo, e sair da conta apaga todas as liberações da sessão
-update private.device_sessions set revoked_at = now();
+-- 4. Revogar permite liberar de novo, e sair da conta encerra a liberação sem apagar a linha
+update private.device_sessions set revoked_at = now() where user_id = '00000000-0000-4000-8000-00000000000a';
 select lives_ok(
   $$ insert into private.device_sessions (user_id, device_id, session_id)
      values ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000a1') $$,
   'depois de revogada, a mesma sessão pode ser liberada de novo'
 );
 delete from auth.sessions where id = '00000000-0000-4000-8000-0000000000a1';
-select is_empty('select 1 from private.device_sessions', 'sair da conta apaga a liberação');
+select results_eq(
+  $$ select revoked_at is not null from private.device_sessions where user_id = '00000000-0000-4000-8000-00000000000a' $$,
+  array[true, true], 'sair da conta encerra a liberação e preserva as linhas'
+);
 
 -- 5. Histórico: nem o administrador do banco altera ou apaga por engano
 select throws_ok(comando, 'P0001', 'historico_somente_inclusao', 'evento não é ' || caso)
@@ -98,7 +101,7 @@ from (values
   ('apagado com truncate', 'truncate private.security_events')
 ) as t(caso, comando);
 select results_eq(
-  'select tipo, resultado from private.security_events',
+  $$ select tipo, resultado from private.security_events where actor_id = '00000000-0000-4000-8000-00000000000a' $$,
   $$ values ('dispositivo_aprovado', 'sucesso') $$, 'o evento continua igual depois das tentativas'
 );
 -- Coluna de texto nova precisa de lista fechada: esta conferência obriga a pensar nisso.

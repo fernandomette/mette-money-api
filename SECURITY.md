@@ -25,9 +25,11 @@ Nenhum dado real, credencial ou chave deve existir neste repositório; se encont
 - Dados de exemplo e seeds somente fictícios.
 - Segurança baseada em controles verificáveis, não em ocultar o código.
 
-## Práticas aprovadas, em implementação
+## Exclusão, autoria e auditoria (D35)
 
-Decisão D35 da especificação. Entra no card #74; até lá, não conte com ela:
+- Nenhuma exclusão física: o backend não tem permissão de `DELETE` e um gatilho recusa `DELETE` e `TRUNCATE` em todas as tabelas.
+- O autor de cada mudança é preenchido pelo banco, com o usuário do login conferido; valor enviado no comando é ignorado.
+- Toda alteração vai para `audit_logs`, que só aceita inclusões. Cada tabela tem uma lista das colunas que podem ser gravadas: segredos, e-mail e nomes de pessoas e aparelhos ficam de fora.
+- Sair da conta encerra a sessão do dispositivo na mesma transação; linha encerrada não volta a valer.
 
-- Nenhuma exclusão física: o backend não tem permissão de `DELETE` e um gatilho recusa a tentativa.
-- Toda alteração registra o autor e vai para `audit_logs`, que só aceita inclusões e não guarda segredos.
+Limite conhecido: quem administra o banco (dono das tabelas) consegue desligar gatilhos. A proteção vale contra o backend, contra os papéis da API e contra engano, não contra o administrador.

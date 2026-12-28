@@ -8,7 +8,6 @@ import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
 import { profiles, userPrivileges } from '../../src/banco/tabelas.ts';
 import { conectarAoBanco } from './apoio/banco';
 import {
-  apagarUsuarioFicticio,
   clienteDoApp,
   criarUsuarioFicticio,
   entrarComo,
@@ -25,7 +24,11 @@ describe('backend com Drizzle e app_backend', () => {
   let ana: UsuarioFicticio;
   let bruno: UsuarioFicticio;
 
-  const como = (usuario: UsuarioFicticio) => ({ usuarioId: usuario.id, sessaoId: randomUUID() });
+  const como = (usuario: UsuarioFicticio) => ({
+    usuarioId: usuario.id,
+    sessaoId: randomUUID(),
+    requestId: randomUUID(),
+  });
   const nomeNoBanco = async (usuario: UsuarioFicticio) =>
     (await admin`select nome from public.profiles where auth_user_id = ${usuario.id}`)[0].nome;
 
@@ -39,9 +42,6 @@ describe('backend com Drizzle e app_backend', () => {
   });
 
   afterAll(async () => {
-    const usuarios = [ana, bruno].filter(Boolean);
-    await admin`delete from public.profiles where auth_user_id = any(${usuarios.map((u) => u.id)})`;
-    for (const usuario of usuarios) await apagarUsuarioFicticio(usuario);
     await banco.$client.end();
     await admin.end();
   });
@@ -99,15 +99,37 @@ describe('backend com Drizzle e app_backend', () => {
       }
     });
 
+    it('perfil apagado não é lido nem alterado', async () => {
+      const caio = await criarUsuarioFicticio();
+      await admin`insert into public.profiles (auth_user_id, nome) values (${caio.id}, 'Caio Fictício')`;
+      const lerEAlterar = () =>
+        comoUsuario(
+          como(caio),
+          async (tx) => [
+            ...(await tx.select().from(profiles)),
+            ...(await tx.update(profiles).set({ nome: 'Outro' }).returning()),
+          ],
+          banco,
+        );
+      expect(await lerEAlterar()).toHaveLength(2);
+
+      await admin`update public.profiles set deleted_at = now() where auth_user_id = ${caio.id}`;
+
+      expect(await lerEAlterar()).toEqual([]);
+    });
+
     it('a identidade não passa para a transação seguinte na mesma conexão', async () => {
       const lerConexao = trecho`select pg_backend_pid() as pid,
-        current_setting('request.jwt.claims', true) as identidade`;
+        current_setting('request.jwt.claims', true) as identidade,
+        current_setting('app.request_id', true) as chamada`;
       const [durante] = await comoUsuario(como(ana), (tx) => tx.execute(lerConexao), banco);
       const [depois] = await banco.transaction((tx) => tx.execute(lerConexao));
 
       expect(durante.identidade).toContain(ana.id);
       expect(depois.pid).toBe(durante.pid);
       expect(depois.identidade).toBeFalsy();
+      expect(durante.chamada).toBeTruthy();
+      expect(depois.chamada).toBeFalsy();
       expect(await banco.transaction((tx) => tx.select().from(profiles))).toEqual([]);
     });
 

@@ -22,6 +22,20 @@
       "when": 1798484267316,
       "tag": "20261228185747_politicas_do_app_backend",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798486277948,
+      "tag": "20261228193117_exclusao_logica_autoria_e_auditoria",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798486346350,
+      "tag": "20261228193226_gatilhos_de_autoria_auditoria_e_exclusao",
+      "breakpoints": true
     }
   ]
 }

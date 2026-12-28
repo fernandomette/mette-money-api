@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assumirSessao, conectarAoBanco } from './apoio/banco';
 import {
-  apagarUsuarioFicticio,
   criarUsuarioFicticio,
   entrarComo,
   type UsuarioFicticio,
@@ -33,15 +32,7 @@ describe('ambientes e convites', () => {
   });
 
   afterAll(async () => {
-    const usuarios = [ana, bruno].filter(Boolean);
-    await sql.begin(async (tx) => {
-      await tx`delete from private.workspace_invitations where workspace_id = ${ambienteId}`;
-      await tx`delete from public.workspace_members where workspace_id = ${ambienteId}`;
-      await tx`delete from public.workspaces where id = ${ambienteId}`;
-      await tx`delete from public.profiles where auth_user_id = any(${usuarios.map((u) => u.id)})`;
-    });
     await sql.end();
-    for (const usuario of usuarios) await apagarUsuarioFicticio(usuario);
   });
 
   // T05 no caso mais difícil: o segundo aceite começa antes de o primeiro terminar.
