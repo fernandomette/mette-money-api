@@ -5,8 +5,8 @@
 #   - Em todo push que chega a `homolog` ou `main` (ou seja, depois de cada merge).
 #
 # O que faz: liga um Supabase dentro da máquina temporária do GitHub, aplica as migrations do zero
-# e roda os testes de banco (pgTAP) e de integração (Vitest). Se qualquer passo falhar, o job fica
-# vermelho. Com o check marcado como obrigatório nos rulesets, o merge fica bloqueado.
+# e roda os testes de banco (pgTAP) e de integração (Vitest), inclusive o que compara as tabelas em
+# TypeScript com o banco. Se qualquer passo falhar, o job fica vermelho. Com o check marcado como obrigatório nos rulesets, o merge fica bloqueado.
 #
 # Continua "somente local": não há projeto Supabase na nuvem, deploy nem secret. O banco só tem
 # dados fictícios e é descartado no fim, por isso o `supabase db reset` é seguro aqui.
@@ -52,6 +52,9 @@ jobs:
       - name: Verificar segredos
         run: npm run check:secrets
 
+      - name: Conferir os tipos (TypeScript)
+        run: npm run typecheck
+
       - name: Testes unitários (Vitest, sem banco)
         run: npm test
 
@@ -67,10 +70,14 @@ jobs:
       - name: Aplicar as migrations e o seed do zero
         run: npx supabase db reset
 
+      # Senha sorteada na hora, só para esta máquina temporária.
+      - name: Liberar a entrada do backend no banco
+        run: npm run db:backend
+
       - name: Testes de banco (pgTAP)
         run: npm run db:test
 
-      - name: Testes de integração (Vitest contra a API local)
+      - name: Testes de integração (Vitest contra a API e o backend locais)
         run: npm run test:integracao
 
       - name: Desligar o Supabase local
