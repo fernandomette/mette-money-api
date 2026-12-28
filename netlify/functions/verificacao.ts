@@ -11,10 +11,10 @@ const SemParametros = z.strictObject({});
 
 /**
  * GET /api/verificacao: prova que o caminho app -> backend -> banco funciona, devolvendo o perfil
- * de quem fez login. `perfil` vem nulo se o cadastro ainda não foi criado.
+ * de quem fez login. `perfil` vem nulo se o cadastro ainda não foi criado ou foi apagado.
  */
-export default rota('GET', async (req) => {
-  const identidade = await identificar(req);
+export default rota('GET', async (req, requestId) => {
+  const identidade = await identificar(req, requestId);
   validar(SemParametros, Object.fromEntries(new URL(req.url).searchParams));
 
   const [perfil] = await comoUsuario(identidade, (tx) =>

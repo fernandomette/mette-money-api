@@ -4,15 +4,20 @@ import { ErroDaApi } from './erros.ts';
 /**
  * Transforma uma operação em uma função da Netlify: recebe `Request`, devolve `Response` em JSON.
  * Todo erro passa por aqui, para que nenhum detalhe interno saia na resposta.
+ *
+ * O `requestId` é sempre sorteado aqui; o que vier no cabeçalho da chamada é ignorado.
  */
-export function rota(metodo: 'GET' | 'POST', operacao: (req: Request) => Promise<object>) {
+export function rota(
+  metodo: 'GET' | 'POST',
+  operacao: (req: Request, requestId: string) => Promise<object>,
+) {
   return async (req: Request): Promise<Response> => {
     const requestId = randomUUID();
     try {
       if (req.method !== metodo) {
         throw new ErroDaApi(405, 'metodo_nao_permitido', 'Método não permitido.');
       }
-      return responder(200, await operacao(req), requestId);
+      return responder(200, await operacao(req, requestId), requestId);
     } catch (erro) {
       const conhecido = erro instanceof ErroDaApi ? erro : erroInterno(erro, requestId);
       const { status, codigo, message } = conhecido;
