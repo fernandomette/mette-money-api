@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798484263309,
+      "tag": "20261228185743_base_do_drizzle",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798484265364,
+      "tag": "20261228185745_papel_app_backend",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798484267316,
+      "tag": "20261228185747_politicas_do_app_backend",
+      "breakpoints": true
+    }
+  ]
+}
