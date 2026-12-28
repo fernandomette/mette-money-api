@@ -86,7 +86,8 @@ npm run db:test             # testes do banco (pgTAP)
 npm test                    # testes unitários (Vitest, sem banco)
 npm run test:integracao     # testes de integração (Vitest + Supabase local ligado)
 npm run check:secrets
+npx supabase migration new <nome>   # cria migration vazia; só até o card #73
 npx supabase migration up --local   # aplica as migrations novas no banco local
 ```
 
-Migrations novas são geradas pelo Drizzle Kit (D34); o comando entra aqui no card #73.
+A partir do card #73, migrations novas são criadas pelo Drizzle Kit (D34), e o comando dele substitui o `migration new` nesta lista.
