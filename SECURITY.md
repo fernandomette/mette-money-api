@@ -25,6 +25,19 @@ Nenhum dado real, credencial ou chave deve existir neste repositório; se encont
 - Dados de exemplo e seeds somente fictícios.
 - Segurança baseada em controles verificáveis, não em ocultar o código.
 
+## Isolamento entre ambientes
+
+- O banco só mostra um ambiente a quem tem perfil, vínculo e ambiente ativos e uma sessão aprovada em um dispositivo verificado. Usuário e sessão saem do mesmo token e são conferidos juntos.
+- A conferência fica em duas funções `security definer`, com `search_path` fixo e sem parâmetro que diga quem é a pessoa. Só o `app_backend` as executa, e só por dentro das regras de RLS.
+- Chaves estrangeiras compostas impedem relação entre ambientes diferentes.
+- Objeto novo em `public` nasce sem acesso para `anon`, `authenticated` e `service_role`.
+- Storage e Realtime sem nenhuma regra, pasta pública ou tabela transmitida.
+
+Limites conhecidos:
+
+- O banco confia na identidade que o backend informa em cada transação. Quem tiver a senha do `app_backend` pode se passar por qualquer pessoa; por isso ela fica só no servidor.
+- Canais públicos do Realtime aceitam conexão com a chave pública. Nenhum dado do banco passa por eles, e o app não os usa.
+
 ## Exclusão, autoria e auditoria (D35)
 
 - Nenhuma exclusão física: o backend não tem permissão de `DELETE` e um gatilho recusa `DELETE` e `TRUNCATE` em todas as tabelas.

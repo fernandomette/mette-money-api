@@ -27,7 +27,7 @@ mette-money-app  <── dados ────────────────�
 
 O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
 
-> **Situação em 28/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. O banco já recusa `DELETE`, registra o autor de cada mudança e grava a auditoria. Faltam as regras de RLS entre ambientes (card [#5](https://github.com/fernandomette/mette-money-api/issues/5)). O app ainda não chama o backend.
+> **Situação em 28/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. O banco já recusa `DELETE`, registra o autor de cada mudança, grava a auditoria e separa os ambientes. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
 
 ## Decisões de acesso a dados (D33 a D35)
 
@@ -141,13 +141,31 @@ O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nun
 
 Gatilhos, permissões, funções e chaves conferidas só no fim da transação não cabem na descrição em TypeScript. Para eles, `npm run db:generate -- --custom --name nome_da_mudanca` cria uma migration vazia, com SQL escrito à mão. Migration já aplicada não muda.
 
-**Tabela nova** precisa das seis colunas de controle e dos quatro gatilhos (receita no [AGENTS.md](AGENTS.md)). Se faltar algum, `npm run db:test` diz qual tabela está incompleta.
+**Tabela nova** precisa das seis colunas de controle e dos quatro gatilhos e, se for de um ambiente, da chave composta e das regras de RLS (receitas no [AGENTS.md](AGENTS.md)). Se faltar algum, `npm run db:test` diz qual tabela está incompleta.
+
+## Isolamento entre ambientes
+
+Em toda consulta, o banco pergunta: "quais ambientes esta pessoa pode usar agora?". Só entra na resposta o ambiente em que **tudo** isto vale:
+
+| Conferência | Se falhar |
+|---|---|
+| Perfil ativo e não apagado | Bloqueia todos os ambientes |
+| Vínculo ativo e não apagado | Bloqueia só aquele ambiente |
+| Ambiente ativo e não apagado | Bloqueia todos os membros dele |
+| Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o próprio perfil |
+
+- A conferência fica em um lugar só, a função `private.ambientes_liberados`, e vale já na chamada seguinte à mudança.
+- Membro lê o ambiente e os vínculos. Só admin e proprietário pausam ou removem alguém, e ninguém mexe no vínculo do proprietário.
+- Uma linha não consegue apontar para outra de um ambiente diferente: a chave estrangeira leva o `workspace_id` junto.
+- Quem tenta por fora do backend (API do Supabase, GraphQL, funções, arquivos ou tempo real) não alcança nada, com ou sem login.
+
+Para ver o isolamento na prática: `npm run db:test` e `npm run test:integracao`. Os casos estão em `supabase/tests/isolamento_entre_ambientes.test.sql` e `tests/integracao/isolamento.test.ts`.
 
 ## Exclusão, autoria e auditoria
 
 | Pergunta | Resposta |
 |---|---|
-| Como apagar uma linha? | Preenchendo `deleted_at`. `DELETE` e `TRUNCATE` são recusados com `exclusao_proibida`, até para o administrador do banco. `status = 'inativo'` é outra coisa: pausar |
+| Como apagar uma linha? | Preenchendo `deleted_at`. Ela some das consultas seguintes; só a transação que apagou ainda a enxerga, até terminar. `DELETE` e `TRUNCATE` são recusados com `exclusao_proibida`, até para o administrador do banco. `status = 'inativo'` é outra coisa: pausar |
 | Quem preenche o autor? | O banco, com o usuário do login conferido. O valor enviado no comando é ignorado |
 | E sem usuário (seed, administração, serviço de login)? | O autor fica vazio, e `db_role`, em `audit_logs`, mostra por qual usuário do banco a mudança entrou |
 | O que vai para `audit_logs`? | Autor, tabela, id, ação (`criar`, `alterar`, `apagar`, `restaurar`), nomes das colunas que mudaram, antes e depois, data e `request_id` |
@@ -185,7 +203,7 @@ O `request_id` é o mesmo do cabeçalho `x-request-id` da resposta e do log de e
 Todo PR para `homolog` ou `main`, e todo merge nelas, roda `.github/workflows/ci.yml` numa máquina temporária do GitHub. O check se chama **"Testes de banco e integração"** e faz, em ordem:
 
 1. instala as dependências, procura segredos, confere os tipos e roda os testes unitários;
-2. liga o Supabase local (só banco, login e API), aplica as migrations do zero e libera a entrada do backend com uma senha sorteada na hora;
+2. liga o Supabase local (banco, login, API, arquivos e tempo real), aplica as migrations do zero e libera a entrada do backend com uma senha sorteada na hora;
 3. roda os testes de banco (`supabase/tests/`) e os de integração (`tests/integracao/`);
 4. desliga tudo e descarta o banco.
 

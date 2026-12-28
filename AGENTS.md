@@ -18,7 +18,7 @@ A especificação e o roadmap ficam no repositório do frontend: `fernandomette/
 
 ## Acesso a dados (D33 a D35)
 
-Regras aprovadas em 28/12/2026, válidas para todo card novo. A base é o card #73 (backend, Drizzle e `app_backend`) e o #74 (exclusão lógica, autoria e auditoria), os dois feitos; o #5 e os seguintes dependem dos dois. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
+Regras aprovadas em 28/12/2026, válidas para todo card novo. A base são os cards #73 (backend, Drizzle e `app_backend`), #74 (exclusão lógica, autoria e auditoria) e #5 (RLS entre ambientes), os três feitos. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
 
 **Caminho único (D33):** app -> backend Node (`netlify/functions`) -> Drizzle ORM -> PostgreSQL.
 
@@ -71,10 +71,47 @@ Restrições, RLS e gatilhos continuam no banco como última defesa.
 - Coluna nova só entra na auditoria se for posta na lista do gatilho `auditar`: decida em cada migration.
 - O autor vem de `auth.uid()`, no gatilho. O backend não envia `created_by`, `updated_by` nem `deleted_by`, e não recebe permissão nessas colunas. Sem usuário na transação, o autor fica vazio.
 - Nenhuma chave estrangeira com `cascade` ou `set null`.
-- Regra de RLS de leitura com `deleted_at is null` faz o PostgreSQL recusar (42501) o próprio `UPDATE` que preenche `deleted_at`. O card que liberar exclusão ao backend precisa resolver isso e testar.
+- Regra de RLS de leitura usa `naoApagada` (`deleted_at is null or deleted_at = now()`), nunca só `deleted_at is null`: assim o PostgreSQL recusa (42501) o próprio `UPDATE` que preenche `deleted_at`. Efeito: a transação que apagou ainda enxerga a linha até terminar; as outras, não.
+- Regra de RLS de alteração exige `deleted_at is null`: o backend apaga, mas não restaura.
 - Consulta comum não devolve linha com `deleted_at` preenchido. Índice único considera só as linhas não apagadas, quando fizer sentido.
 - `audit_logs` e `security_events` só recebem inclusões (sem `updated_at` nem `deleted_at`) e nunca guardam segredo.
 - Movimento conciliado é estornado. Sair da conta encerra a linha de `device_sessions` (`revoked_at`), e linha encerrada não reabre.
+
+**Acesso ao ambiente (card #5):**
+
+- Quem decide é um lugar só: `private.ambientes_liberados()`, que devolve os ambientes que a pessoa pode usar agora. Exige, ao mesmo tempo, perfil ativo, vínculo ativo, ambiente ativo, nenhum deles apagado, e sessão aprovada (`private.sessao_aprovada()`: linha aberta e dentro da validade em `device_sessions`, do mesmo usuário e sessão do token, com dispositivo verificado e não revogado). Não repita essas condições em outra regra.
+- Em `tabelas.ts`, use `ambienteLiberado(t.workspaceId)` e, para o que só admin e proprietário fazem, `ambienteAdministrado(t.workspaceId)`. O formato `= any (array(select ...))` faz a função rodar uma vez por consulta e usa o índice; não troque por `in (select ...)`.
+- Sem sessão aprovada, a pessoa só lê o próprio perfil. Usuário inativo também o lê, para o app avisar.
+- O RLS é a segunda barreira: a rota confere o vínculo antes e filtra por `workspace_id`.
+
+**Tabela nova do ambiente** (receita; quem confere é `supabase/tests/padrao_das_tabelas_do_ambiente.test.sql`):
+
+```ts
+workspaceId: uuid('workspace_id').notNull(),
+// ...nas restrições da tabela:
+foreignKey({ name: 'tabela_workspace_id_fkey', columns: [t.workspaceId], foreignColumns: [workspaces.id] }).onDelete('restrict'),
+unique('tabela_workspace_id_id_key').on(t.workspaceId, t.id),
+// Relação com outra tabela do ambiente: sempre leva o ambiente junto.
+foreignKey({
+  name: 'tabela_conta_fkey',
+  columns: [t.workspaceId, t.contaId],
+  foreignColumns: [contas.workspaceId, contas.id],
+}).onDelete('restrict'),
+pgPolicy('backend_le_tabela', { for: 'select', to: appBackend, using: sql`${ambienteLiberado(t.workspaceId)} and ${naoApagada}` }),
+pgPolicy('backend_cria_tabela', { for: 'insert', to: appBackend, withCheck: ambienteLiberado(t.workspaceId) }),
+pgPolicy('backend_altera_tabela', {
+  for: 'update',
+  to: appBackend,
+  using: sql`${ambienteLiberado(t.workspaceId)} and deleted_at is null`,
+  withCheck: ambienteLiberado(t.workspaceId),
+}),
+```
+
+- Pessoa citada em tabela do ambiente (ex.: titular) aponta para `workspace_members (workspace_id, user_id)`, não para `profiles`.
+- `workspace_id` entra na lista do gatilho `auditar`, para a auditoria poder ser separada por ambiente. O backend não recebe permissão de alterar `workspace_id`.
+- Além disso, o teste do card prova com dados que outro ambiente não lê, não cria e não altera.
+
+**Outros caminhos até os dados:** objeto novo em `public` já nasce sem acesso para `anon`, `authenticated` e `service_role`, e função nova não é executável por ninguém além do dono: dê `grant` a quem precisar. View só com `security_invoker = true`; view materializada não é aceita, porque não tem RLS. Storage e Realtime estão fechados: sem pasta pública, sem regra e sem tabela transmitida (`superficies_fechadas.test.sql`).
 
 ## Compatibilidade com o frontend
 
