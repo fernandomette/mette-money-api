@@ -121,19 +121,27 @@ Objetivo: nada no PR expõe dados, credenciais ou abre brecha de acesso. Em sist
 | E4.04 | Dados apenas fictícios em seeds, testes e fixtures (nada da planilha pessoal, nomes/CPF/contas reais) | SEMI | BLOQUEANTE | Ler `seed.sql`, `tests/`, fixtures |
 | E4.05 | Nenhum dado sensível em `console.log`, logs ou mensagens de erro | SEMI | BLOQUEANTE | Procurar `console\.(log|debug)` nas linhas adicionadas |
 
-### 4B — Banco, RLS e RPC (mette-money-api)
+### 4B — Banco, RLS e backend (mette-money-api)
+
+> Desde 28/12/2026 valem as decisões D33 a D35 da especificação: dados só pelo backend com Drizzle, operações críticas em transação (no lugar de RPC) e nenhum `DELETE`. A base chega nos cards mette-money-api#73 e mette-money-api#74. PR anterior a eles não reprova por falta do que eles criam.
 
 | ID | Verificação | Tipo | Severidade | Como verificar |
 |---|---|---|---|---|
 | E4.10 | Toda tabela nova tem `ENABLE ROW LEVEL SECURITY` | AUTO | BLOQUEANTE | Cada `CREATE TABLE` tem o `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` correspondente |
 | E4.11 | RLS é *default deny*: políticas explícitas por operação, nada de `USING (true)` | AUTO | BLOQUEANTE | Procurar `using\s*\(\s*true\s*\)` |
-| E4.12 | Políticas validam associação ativa ao ambiente (`workspace_id`), status do usuário/ambiente e dispositivo aprovado | MANUAL | BLOQUEANTE | Ler cada `CREATE POLICY` |
-| E4.13 | `workspace_id` nunca é aceito do payload sem validação; identidade vem da sessão (`auth.uid()`) | MANUAL | BLOQUEANTE | Ler RPCs alteradas |
+| E4.12 | Políticas valem para o `app_backend` e validam associação ativa ao ambiente (`workspace_id`), status do usuário/ambiente e dispositivo aprovado | MANUAL | BLOQUEANTE | Ler cada `CREATE POLICY` |
+| E4.13 | `workspace_id` nunca é aceito do payload sem validação; identidade vem do login conferido pelo backend, que a informa ao banco dentro da transação | MANUAL | BLOQUEANTE | Ler as rotas e transações alteradas; `user_id` e `session_id` saem do mesmo token |
 | E4.14 | Funções `SECURITY DEFINER` têm `SET search_path` fixo, checagem explícita de autorização e `GRANT` mínimo (revogar de `public`/`anon`) | AUTO+MANUAL | BLOQUEANTE | Procurar `security definer` e conferir cada uma |
 | E4.15 | Views respeitam a identidade de quem consulta (`security_invoker`) | AUTO | BLOQUEANTE | Procurar `CREATE VIEW` sem `security_invoker` |
 | E4.16 | Chaves estrangeiras compostas `(workspace_id, id)` em relações entre entidades do ambiente | MANUAL | IMPORTANTE | Ler `REFERENCES` |
 | E4.17 | Teste de **acesso cruzado** para o que mudou: usuário do ambiente A não lê/escreve no ambiente B; sessão sem dispositivo aprovado não lê nada | SEMI | BLOQUEANTE | Existe teste novo em `supabase/tests/` cobrindo isso? |
 | E4.18 | Erros retornam 401/403/409/422 estruturados, sem stack, SQL ou detalhe interno | MANUAL | IMPORTANTE | Ler tratamento de erro |
+| E4.19 | Backend conecta só como `app_backend`: não é dono das tabelas, não ignora RLS e tem `GRANT` mínimo. `anon` e `authenticated` seguem sem acesso às tabelas (D33) | AUTO+MANUAL | BLOQUEANTE | Procurar `bypassrls`, `owner to`, `grant .* to (anon\|authenticated)` e a conexão usada no código |
+| E4.40 | Nenhum `DELETE` ou `TRUNCATE` em tabela do projeto: nem no código, nem em permissão, nem por `on delete cascade`. Tabela nova tem o gatilho que recusa (D35) | AUTO | BLOQUEANTE | Procurar `\.delete\(\|delete from\|truncate\|grant .*delete\|on delete cascade` nas linhas adicionadas |
+| E4.41 | Tabela nova tem `created_at`, `updated_at`, `deleted_at`, `created_by`, `updated_by` e `deleted_by`; o autor vem do login, nunca do payload. Exceção: `audit_logs` e `security_events`, só inclusão (D35) | AUTO+MANUAL | BLOQUEANTE | Ler a tabela em TypeScript e a migration |
+| E4.42 | Alterações gravadas em `audit_logs` por gatilho, com antes e depois filtrados e sem segredo; a tabela não aceita alteração nem exclusão (D35) | MANUAL | BLOQUEANTE | Tabela nova tem o gatilho? Algum campo sensível passa pelo filtro? |
+| E4.43 | Todo acesso ao banco roda em transação do Drizzle, com o usuário informado ao banco **dentro** dela; a identidade não pode sobrar na conexão para a próxima chamada (D33) | MANUAL | BLOQUEANTE | Procurar consulta fora da transação e `sql.raw` com dado do usuário |
+| E4.44 | Tabela em TypeScript e migration mudam juntas; SQL escrito à mão só para o que o Drizzle Kit não gera (D34) | SEMI | IMPORTANTE | Comparar `--name-only` e o teste que compara tabelas e banco |
 
 ### 4C — Frontend (mette-money-app)
 
@@ -143,6 +151,7 @@ Objetivo: nada no PR expõe dados, credenciais ou abre brecha de acesso. Em sist
 | E4.21 | Toda resposta da API passa por schema Zod antes de chegar à tela; formato inesperado vira estado de erro | SEMI | BLOQUEANTE | Toda chamada nova tem `.parse`/`.safeParse` |
 | E4.22 | Nenhum token ou dado em URL, query string ou `localStorage` sem necessidade | MANUAL | BLOQUEANTE | Ler navegação e armazenamento |
 | E4.23 | Nenhum `dangerouslySetInnerHTML`, `eval` ou HTML montado com dado do usuário | AUTO | BLOQUEANTE | Regex no diff |
+| E4.24 | App não acessa tabelas nem funções do banco: `supabase-js` só para o login, dados sempre pelo backend. Nenhuma senha do banco no app (D33) | SEMI | BLOQUEANTE | Procurar `\.from\(['"]\|\.rpc\(\|DATABASE_URL` em `src/` |
 
 ### 4D — Dependências
 
@@ -164,15 +173,16 @@ Objetivo: o dinheiro está certo. Erro aqui é o mais caro do sistema.
 |---|---|---|---|---|
 | E5.01 | Valores monetários em **inteiros de centavos**; nunca `float`, `number` com casas decimais, `real`/`double precision` | AUTO+MANUAL | BLOQUEANTE | Procurar `parseFloat|toFixed|real|double precision|float` no diff |
 | E5.02 | Cotações e câmbio com decimal exato (`numeric` com precisão definida), arredondamento explícito e documentado | MANUAL | BLOQUEANTE | Ler cálculos |
-| E5.03 | Operações críticas (compra, parcelas, pagamento de fatura, transferência, liquidação, estorno, conciliação) só via RPC transacional | MANUAL | BLOQUEANTE | App não faz `insert/update` direto nessas tabelas |
-| E5.04 | RPC mutável usa *idempotency key* (única por ambiente/operação, com hash do payload) | MANUAL | BLOQUEANTE | Ler a RPC |
-| E5.05 | Atualização exige `expected_version`; conflito retorna 409, nunca *last-write-wins* silencioso | MANUAL | BLOQUEANTE | Ler a RPC e o tratamento no app |
-| E5.06 | Lock transacional nos registros financeiros afetados; falha = rollback integral | MANUAL | BLOQUEANTE | `FOR UPDATE`, transação única |
+| E5.03 | Operações críticas (compra, parcelas, pagamento de fatura, transferência, liquidação, estorno, conciliação) só em transação do Drizzle no backend (D34; antes era RPC) | MANUAL | BLOQUEANTE | Ler a operação no backend; nenhuma RPC nova para isso e nenhum acesso direto do app |
+| E5.04 | Operação mutável usa *idempotency key* (única por ambiente/operação, com hash do payload) | MANUAL | BLOQUEANTE | Ler a operação no backend |
+| E5.05 | Atualização exige `expected_version`; conflito retorna 409, nunca *last-write-wins* silencioso | MANUAL | BLOQUEANTE | Ler a operação no backend e o tratamento no app |
+| E5.06 | Lock transacional nos registros financeiros afetados; falha = rollback integral | MANUAL | BLOQUEANTE | `.for('update')` do Drizzle ou `FOR UPDATE`, transação única |
 | E5.07 | **Teste de invariantes** incluído: saldos fecham, partidas somam zero, parcelas somam o total, nada é criado/perdido em falha | SEMI | BLOQUEANTE | Teste novo cobre o caminho alterado |
 | E5.08 | Casos de borda testados: centavo que sobra na divisão de parcelas, valor zero, negativo, virada de mês/ano, fuso horário | SEMI | IMPORTANTE | Ler os testes |
 | E5.09 | Impacto em **backup/restauração XLSX** avaliado: entidade/coluna nova entra na exportação e na restauração? | MANUAL | BLOQUEANTE | Descrição do PR responde isso |
-| E5.10 | Nenhuma decisão D01–D32 alterada silenciosamente. Se alterou, há registro da divergência e aprovação | MANUAL | BLOQUEANTE | Comparar com `docs/METTE_MONEY_PROJECT_SPEC.mdx` |
+| E5.10 | Nenhuma decisão D01–D35 alterada silenciosamente. Se alterou, há registro da divergência e aprovação | MANUAL | BLOQUEANTE | Comparar com `docs/METTE_MONEY_PROJECT_SPEC.mdx` |
 | E5.11 | O PR respeita a **etapa atual** do roadmap (não adianta trabalho de etapa futura) | MANUAL | IMPORTANTE | `docs/PLANO_DE_EXECUCAO.md` |
+| E5.12 | **Teste de concorrência** na operação crítica: duas chamadas ao mesmo tempo no mesmo registro não duplicam nem corrompem o saldo (D34) | SEMI | BLOQUEANTE | Teste com duas conexões simultâneas em `tests/integracao/` |
 
 ---
 
