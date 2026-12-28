@@ -5,7 +5,7 @@ import { comoUsuario } from '../../src/banco/como-usuario.ts';
 import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
 import { auditLogs, profiles } from '../../src/banco/tabelas.ts';
 import { rota } from '../../src/http/rota.ts';
-import { conectarAoBanco } from './apoio/banco';
+import { aprovarSessao, conectarAoBanco, sessaoAprovada } from './apoio/banco';
 import { criarUsuarioFicticio, entrarComo, type UsuarioFicticio } from './apoio/usuarios';
 
 const PERMISSAO_NEGADA = { cause: { code: '42501' } };
@@ -27,6 +27,8 @@ describe('autoria e auditoria pelo backend', () => {
                 values (${ana.id}, 'Ana Fictícia'), (${bruno.id}, 'Bruno Fictício')`;
     const { data } = await (await entrarComo(ana)).auth.getSession();
     token = data.session!.access_token;
+    const { sessaoId } = await identificar(chamada(), crypto.randomUUID());
+    await aprovarSessao(admin, ana.id, sessaoId);
   });
 
   afterAll(async () => {
@@ -34,17 +36,18 @@ describe('autoria e auditoria pelo backend', () => {
     await admin.end();
   });
 
+  const chamada = () =>
+    new Request('http://127.0.0.1/api/teste', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+    });
+
   // Ainda não existe rota que grava. Esta é montada com as mesmas peças que as próximas usarão.
   const chamar = (operacao: Parameters<typeof comoUsuario>[1]) =>
     rota('POST', async (req, requestId) => {
       await comoUsuario(await identificar(req, requestId), operacao, banco);
       return {};
-    })(
-      new Request('http://127.0.0.1/api/teste', {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
-      }),
-    );
+    })(chamada());
 
   it('alterar pela rota registra autor e request_id na linha e na auditoria', async () => {
     const resposta = await chamar((tx) => tx.update(profiles).set({ nome: 'Ana Alterada' }));
@@ -74,10 +77,7 @@ describe('autoria e auditoria pelo backend', () => {
   });
 
   it('o backend não consegue escolher o autor, apagar nem mexer na auditoria', async () => {
-    const identidade = await identificar(
-      new Request('http://127.0.0.1', { headers: { authorization: `Bearer ${token}` } }),
-      crypto.randomUUID(),
-    );
+    const identidade = await identificar(chamada(), crypto.randomUUID());
     const tentar = (operacao: Parameters<typeof comoUsuario>[1]) =>
       expect(comoUsuario(identidade, operacao, banco)).rejects.toMatchObject(PERMISSAO_NEGADA);
 
@@ -96,9 +96,10 @@ describe('autoria e auditoria pelo backend', () => {
     const antes = await contar();
 
     const falha = comoUsuario(
-      { usuarioId: ana.id, sessaoId: crypto.randomUUID(), requestId: crypto.randomUUID() },
+      await sessaoAprovada(admin, ana.id),
       async (tx) => {
-        await tx.update(profiles).set({ nome: 'Pela Metade' });
+        const alteradas = await tx.update(profiles).set({ nome: 'Pela Metade' }).returning();
+        expect(alteradas).toHaveLength(1);
         throw new Error('falha no meio');
       },
       banco,

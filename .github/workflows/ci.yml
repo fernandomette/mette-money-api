@@ -58,13 +58,14 @@ jobs:
       - name: Testes unitários (Vitest, sem banco)
         run: npm test
 
-      # Ficam ligados só o banco, o login (gotrue), a API REST (postgrest) e a porta de entrada
-      # (kong). Se um card passar a usar outro serviço (ex.: storage), tire-o desta lista.
+      # Ficam ligados só o banco, o login (gotrue), a API REST (postgrest), a porta de entrada (kong) e,
+      # para provar que estão fechados, os arquivos (storage-api) e o tempo real (realtime). Se um card
+      # passar a usar outro serviço, tire-o desta lista.
       # A saída normal é descartada porque mostra as chaves locais; os erros continuam no log.
       - name: Ligar o Supabase local
         run: >-
           npx supabase start
-          --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          --exclude imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
           > /dev/null
 
       - name: Aplicar as migrations e o seed do zero

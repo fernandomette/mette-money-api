@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(8);
+select plan(9);
 
 select set_eq(
   $$
@@ -31,7 +31,7 @@ select is_empty(
   'app_backend não é dono de nada'
 );
 
--- As duas listas completas do que ele alcança. Cada card que liberar algo atualiza aqui, à vista
+-- As listas completas do que ele alcança. Cada card que liberar algo atualiza aqui, à vista
 -- de quem revisa.
 select set_eq(
   $$
@@ -42,8 +42,8 @@ select set_eq(
       and c.relkind in ('r', 'p', 'v', 'm')
       and has_table_privilege('app_backend', c.oid, p.permissao)
   $$,
-  array['profiles: select'],
-  'em tabelas inteiras, só lê profiles'
+  array['profiles: select', 'workspaces: select', 'workspace_members: select'],
+  'em tabelas inteiras, só lê perfis, ambientes e vínculos'
 );
 select set_eq(
   $$
@@ -55,19 +55,30 @@ select set_eq(
       and c.relkind in ('r', 'p', 'v', 'm')
       and has_column_privilege('app_backend', c.oid, a.attnum, p.permissao)
   $$,
-  array['profiles.nome: update'],
-  'em colunas, só altera o nome do perfil'
+  array['profiles.nome: update', 'workspace_members.status: update', 'workspace_members.deleted_at: update'],
+  'em colunas, só altera o nome do perfil e pausa ou remove vínculos'
+);
+
+-- Executadas só por dentro das regras de RLS: sem entrar em `private`, ele não as chama pelo nome.
+select set_eq(
+  $$
+    select oid::regprocedure::text from pg_proc
+    where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+      and has_function_privilege('app_backend', oid, 'execute')
+  $$,
+  array['private.sessao_aprovada()', 'private.ambientes_liberados(text[])'],
+  'em funções, só as duas que conferem o acesso ao ambiente'
 );
 
 select is_empty(
   $$
-    select s from unnest(array['private', 'auth']) as s
+    select s from unnest(array['private', 'auth', 'storage', 'realtime']) as s
     where has_schema_privilege('app_backend', s, 'usage')
     union all
     select nspname from pg_namespace
     where nspname !~ '^pg_temp_' and has_schema_privilege('app_backend', oid, 'create')
   $$,
-  'app_backend não entra nos schemas private e auth nem cria objetos em schema nenhum'
+  'app_backend não entra em private, auth, storage e realtime nem cria objetos em schema nenhum'
 );
 
 -- Vale para as tabelas de hoje e para as próximas: os papéis da API sem nenhuma permissão.

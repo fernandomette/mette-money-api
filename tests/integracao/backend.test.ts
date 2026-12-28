@@ -6,7 +6,8 @@ import { criarServidor } from '../../scripts/servidor-local.ts';
 import { comoUsuario } from '../../src/banco/como-usuario.ts';
 import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
 import { profiles, userPrivileges } from '../../src/banco/tabelas.ts';
-import { conectarAoBanco } from './apoio/banco';
+import type { Identidade } from '../../src/autenticacao.ts';
+import { conectarAoBanco, sessaoAprovada } from './apoio/banco';
 import {
   clienteDoApp,
   criarUsuarioFicticio,
@@ -24,11 +25,9 @@ describe('backend com Drizzle e app_backend', () => {
   let ana: UsuarioFicticio;
   let bruno: UsuarioFicticio;
 
-  const como = (usuario: UsuarioFicticio) => ({
-    usuarioId: usuario.id,
-    sessaoId: randomUUID(),
-    requestId: randomUUID(),
-  });
+  /** Sessões aprovadas: sem elas, ninguém altera nada. */
+  const sessoes = new Map<string, Identidade>();
+  const como = (usuario: UsuarioFicticio) => sessoes.get(usuario.id)!;
   const nomeNoBanco = async (usuario: UsuarioFicticio) =>
     (await admin`select nome from public.profiles where auth_user_id = ${usuario.id}`)[0].nome;
 
@@ -39,6 +38,7 @@ describe('backend com Drizzle e app_backend', () => {
     bruno = await criarUsuarioFicticio();
     await admin`insert into public.profiles (auth_user_id, nome)
                 values (${ana.id}, 'Ana Fictícia'), (${bruno.id}, 'Bruno Fictício')`;
+    for (const { id } of [ana, bruno]) sessoes.set(id, await sessaoAprovada(admin, id));
   });
 
   afterAll(async () => {
@@ -102,6 +102,7 @@ describe('backend com Drizzle e app_backend', () => {
     it('perfil apagado não é lido nem alterado', async () => {
       const caio = await criarUsuarioFicticio();
       await admin`insert into public.profiles (auth_user_id, nome) values (${caio.id}, 'Caio Fictício')`;
+      sessoes.set(caio.id, await sessaoAprovada(admin, caio.id));
       const lerEAlterar = () =>
         comoUsuario(
           como(caio),
@@ -137,7 +138,8 @@ describe('backend com Drizzle e app_backend', () => {
       const falha = comoUsuario(
         como(ana),
         async (tx) => {
-          await tx.update(profiles).set({ nome: 'Pela Metade' });
+          const alteradas = await tx.update(profiles).set({ nome: 'Pela Metade' }).returning();
+          expect(alteradas).toHaveLength(1);
           throw new Error('falha no meio');
         },
         banco,
