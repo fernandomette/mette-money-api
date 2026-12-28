@@ -8,7 +8,7 @@ set local client_min_messages = warning;
 -- Só nesta transação: deixa o teste agir como o usuário do backend.
 grant app_backend to postgres with set true;
 
-select plan(47);
+select plan(48);
 
 -- Ambientes: 1 é da Ana (a), 2 é do Bruno (b). Caio (c) é membro dos dois; Davi (d), admin do 1;
 -- Mia (e), Master global sem vínculo; Fábio (f) foi removido do 1 ontem.
@@ -143,6 +143,11 @@ select is(
 select is(
   pg_temp.sem_identidade(json_build_object('sub', pg_temp.id('a'))::text), 1::bigint,
   'usuário sem sessão lê só o próprio perfil'
+);
+-- O backend só repassa sessão em formato válido. Se algo errado chegar aqui, a consulta falha inteira.
+select throws_ok(
+  format('select pg_temp.sem_identidade(%L)', json_build_object('sub', pg_temp.id('a'), 'session_id', 'invalida')),
+  '22P02', null, 'sessão malformada derruba a consulta, sem devolver nada'
 );
 
 -- 3. O próprio perfil
