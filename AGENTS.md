@@ -18,7 +18,7 @@ A especificação e o roadmap ficam no repositório do frontend: `fernandomette/
 
 ## Acesso a dados (D33 a D35)
 
-Regras aprovadas em 28/12/2026, válidas para todo card novo. A base é criada nos cards #73 (backend, Drizzle e `app_backend`) e #74 (exclusão lógica, autoria e auditoria); o #5 e os seguintes dependem dos dois. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
+Regras aprovadas em 28/12/2026, válidas para todo card novo. A base é o card #73 (backend, Drizzle e `app_backend`, feito) e o #74 (exclusão lógica, autoria e auditoria); o #5 e os seguintes dependem dos dois. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
 
 **Caminho único (D33):** app -> backend Node (`netlify/functions`) -> Drizzle ORM -> PostgreSQL.
 
@@ -26,11 +26,16 @@ Regras aprovadas em 28/12/2026, válidas para todo card novo. A base é criada n
 - A conexão usa `app_backend`: não é dono das tabelas, não ignora RLS e tem só as permissões necessárias. Nunca conectar o backend como `postgres` ou outro papel que ignore RLS.
 - Regras de RLS são escritas para o `app_backend`. `anon` e `authenticated` continuam sem acesso às tabelas.
 - Usuário e sessão saem do login conferido, nunca do que o cliente enviou. O ambiente pedido só vale depois de conferido o vínculo ativo com ele.
+- Rota nova é um arquivo em `netlify/functions`, feito com `rota` (`src/http/rota.ts`), `identificar` (`src/autenticacao.ts`), `validar` (`src/http/erros.ts`) e `comoUsuario` (`src/banco/como-usuario.ts`). `comoUsuario` é o único caminho até o banco: não abrir conexão nem transação fora dele.
+- Cada card libera ao `app_backend`, em migration própria, só as permissões que usar, e atualiza as listas de `supabase/tests/app_backend.test.sql`.
+- O backend não entra nos schemas `private` e `auth`. As regras de RLS podem usar `auth.uid()`; consulta do backend não pode.
 
 **Tabelas e migrations (D34):**
 
-- Tabela nova ou alterada: mudar a descrição em TypeScript e gerar o SQL com o Drizzle Kit em `supabase/migrations`. A Supabase CLI aplica.
-- Gatilhos, permissões, funções e chave conferida só no fim da transação: migration vazia criada pelo Drizzle Kit, com SQL escrito à mão.
+- Tabela nova ou alterada: mudar `src/banco/tabelas.ts`, gerar o SQL com `npm run db:generate -- --name <nome>`, revisar linha a linha e aplicar com `npm run db:migrate`. Regra de RLS também fica em `tabelas.ts` (`pgPolicy`).
+- Gatilhos, permissões, funções e chave conferida só no fim da transação: migration vazia criada pelo Drizzle Kit (`npm run db:generate -- --custom --name <nome>`), com SQL escrito à mão.
+- Não editar `supabase/migrations/meta`: é a foto das tabelas que o Drizzle Kit usa para gerar só a diferença.
+- Os testes comparam `tabelas.ts` com as migrations (`npm test`) e com o banco (`npm run test:integracao`).
 - Migration já aplicada não muda, inclusive as dos cards #2, #3 e #4.
 - Drizzle ORM na versão estável 0.45.x. Drizzle Kit só em `devDependencies`: ele traz 4 alertas moderados no `npm audit`.
 - Não criar RPC para operação financeira. A função `private.aceitar_convite` é substituída no card #6, mantendo os testes atuais.
@@ -82,12 +87,16 @@ Branches permanentes: `main` (produção) e `homolog` (homologação). Ambas pro
 ```bash
 npm run db:start            # Supabase local (Docker)
 npm run db:status           # URLs e chaves locais
+npm run db:migrate          # aplica as migrations novas no banco local
+npm run db:backend          # sorteia a senha local do app_backend e grava no .env
+npm run dev                 # backend em http://127.0.0.1:8888
+npm run db:generate -- --name <nome>            # migration com a diferença das tabelas
+npm run db:generate -- --custom --name <nome>   # migration vazia, para SQL à mão
+npm run typecheck           # tipos (TypeScript)
 npm run db:test             # testes do banco (pgTAP)
 npm test                    # testes unitários (Vitest, sem banco)
 npm run test:integracao     # testes de integração (Vitest + Supabase local ligado)
 npm run check:secrets
-npx supabase migration new <nome>   # cria migration vazia; só até o card #73
-npx supabase migration up --local   # aplica as migrations novas no banco local
 ```
 
-A partir do card #73, migrations novas são criadas pelo Drizzle Kit (D34), e o comando dele substitui o `migration new` nesta lista.
+Não usar `supabase migration new`: a migration criada por ele fica fora do controle do Drizzle Kit (D34).

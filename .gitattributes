@@ -6,6 +6,9 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
+# Fotos das tabelas escritas pelo Drizzle Kit: o GitHub mostra recolhidas no PR
+supabase/migrations/meta/** linguist-generated
+
 # Binários: nunca converter
 *.png binary
 *.jpg binary

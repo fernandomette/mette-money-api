@@ -27,7 +27,7 @@ mette-money-app  <── dados ────────────────�
 
 O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
 
-> **Situação em 28/12/2026:** este é o desenho aprovado, ainda não implementado. Hoje existem as tabelas dos cards #2, #3 e #4, sem acesso para nenhum papel da API. O backend entra no card [#73](https://github.com/fernandomette/mette-money-api/issues/73); exclusão lógica, autoria e auditoria, no [#74](https://github.com/fernandomette/mette-money-api/issues/74).
+> **Situação em 28/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. Faltam a exclusão lógica, a autoria e a auditoria (card [#74](https://github.com/fernandomette/mette-money-api/issues/74)) e as regras de RLS entre ambientes (card [#5](https://github.com/fernandomette/mette-money-api/issues/5)). O app ainda não chama o backend.
 
 ## Decisões de acesso a dados (D33 a D35)
 
@@ -94,23 +94,7 @@ git config core.hooksPath .githooks
 
 Todo `git commit` e `git push` passam a executar `scripts/check-secrets.mjs` (o push também roda os testes).
 
-### 3. Criar o arquivo de configuração local
-
-**Windows (PowerShell):**
-
-```powershell
-Copy-Item .env.example .env
-```
-
-**Linux / macOS:**
-
-```bash
-cp .env.example .env
-```
-
-O `.env` é o único arquivo de configuração local, organizado por seções. É ignorado pelo Git e nunca deve ser enviado.
-
-### 4. Iniciar o Supabase local
+### 3. Iniciar o Supabase local
 
 Com o Docker ativo:
 
@@ -122,7 +106,7 @@ npm run db:status
 O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **caixa de e-mail de testes** e as chaves locais.
 
 - A *publishable key* e a URL vão para o `.env.local` do **frontend**.
-- A *secret key* e a senha do banco ficam somente no `.env` **deste** repositório.
+- A *secret key* e a senha do banco nunca vão para o frontend.
 
 > **Windows - portas na rede:** o Docker Desktop publica as portas do Supabase em todas as interfaces (`0.0.0.0`). Mantenha o Firewall do Windows ativo e, como reforço, crie uma regra de bloqueio (PowerShell **como administrador**):
 >
@@ -132,14 +116,44 @@ O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **cai
 >
 > Linux: o Docker Engine respeita `"ip": "127.0.0.1"` em `/etc/docker/daemon.json`.
 
+### 4. Ligar o backend
+
+```bash
+npm run db:migrate
+npm run db:backend
+npm run dev
+```
+
+1. `db:migrate` aplica no banco local as migrations que ainda faltam.
+2. `db:backend` sorteia uma senha para o usuário `app_backend` e grava no `.env` os valores de que o backend precisa. Rode uma vez por clone e de novo sempre que recriar o banco; cada execução troca a senha.
+3. `dev` liga o backend em <http://127.0.0.1:8888>, sem conta nem login na Netlify.
+
+Para conferir, abra <http://127.0.0.1:8888/api/verificacao>: sem login, a resposta certa é `nao_autenticado` (401).
+
+O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nunca deve ser enviado.
+
+## Mudar uma tabela
+
+1. Altere a descrição em `src/banco/tabelas.ts`.
+2. `npm run db:generate -- --name nome_da_mudanca`: o Drizzle Kit compara com a última foto das tabelas (`supabase/migrations/meta`) e escreve em `supabase/migrations` só a diferença.
+3. Leia o SQL gerado linha a linha.
+4. `npm run db:migrate` aplica no banco local.
+
+Gatilhos, permissões, funções e chaves conferidas só no fim da transação não cabem na descrição em TypeScript. Para eles, `npm run db:generate -- --custom --name nome_da_mudanca` cria uma migration vazia, com SQL escrito à mão. Migration já aplicada não muda.
+
 ## Scripts
 
 | Script | O que faz |
 |---|---|
 | `npm run db:start` / `db:stop` / `db:status` | Liga, desliga e mostra o Supabase local |
+| `npm run dev` | Backend local em <http://127.0.0.1:8888> |
+| `npm run db:migrate` | Aplica no banco local as migrations novas |
+| `npm run db:backend` | Sorteia a senha local do `app_backend` e grava no `.env` |
+| `npm run db:generate` | Gera a migration a partir das tabelas em TypeScript |
+| `npm run typecheck` | Confere os tipos (TypeScript) |
 | `npm run db:test` | Testes do banco (RLS, restrições, gatilhos e funções), em pgTAP; exige o Supabase local ligado |
 | `npm test` | Testes unitários (Vitest), sem banco |
-| `npm run test:integracao` | Testes de integração (Vitest): fazem login com usuários fictícios e chamam a API local; a partir do card #73, também o backend, como o app fará. Exige o Supabase local ligado |
+| `npm run test:integracao` | Testes de integração (Vitest): fazem login com usuários fictícios e chamam a API local e o backend, como o app fará. Exige o Supabase local ligado e o `npm run db:backend` já executado |
 | `npm run check:secrets` | Procura arquivos e segredos proibidos |
 | `npm run check:changelog` | Confere o nome e o formato dos arquivos de `docs/changelog/` |
 | `npm run changelog:release` | Junta os arquivos de `docs/changelog/` no `docs/CHANGELOG.md` e os apaga; só na preparação da release |
@@ -148,8 +162,8 @@ O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **cai
 
 Todo PR para `homolog` ou `main`, e todo merge nelas, roda `.github/workflows/ci.yml` numa máquina temporária do GitHub. O check se chama **"Testes de banco e integração"** e faz, em ordem:
 
-1. instala as dependências, procura segredos e roda os testes unitários;
-2. liga o Supabase local (só banco, login e API) e aplica as migrations do zero;
+1. instala as dependências, procura segredos, confere os tipos e roda os testes unitários;
+2. liga o Supabase local (só banco, login e API), aplica as migrations do zero e libera a entrada do backend com uma senha sorteada na hora;
 3. roda os testes de banco (`supabase/tests/`) e os de integração (`tests/integracao/`);
 4. desliga tudo e descarta o banco.
 
@@ -157,11 +171,15 @@ Não usa secret, projeto na nuvem nem dado real. Para repetir os testes na sua m
 
 ```bash
 npm run db:start
+npm run db:migrate
+npm run db:backend
 npm run db:test
 npm run test:integracao
 ```
 
-Os testes de integração criam usuários fictícios e os apagam no fim. Eles leem o endereço e as chaves direto do Supabase local (não precisam do `.env`) e se recusam a rodar contra um endereço remoto.
+Os testes de integração criam usuários fictícios e os apagam no fim. O backend testado usa o `.env`; o resto vem direto do Supabase local. Eles se recusam a rodar contra um endereço remoto.
+
+Para conferir se `src/banco/tabelas.ts` e o banco são iguais, um dos testes cria as tabelas em TypeScript num banco temporário, compara as duas descrições feitas pelo PostgreSQL e apaga o temporário.
 
 ## Compatibilidade com o frontend
 
@@ -217,14 +235,16 @@ Checklist antes de cada push: `git status`, `git diff --cached --stat`, ler o di
 
 ```text
 supabase/config.jsonc   configuração do Supabase local
+src/banco/tabelas.ts    tabelas e regras de RLS descritas em TypeScript
+src/                    login, conexão, transação e respostas do backend
+netlify/functions/      rotas do backend, um arquivo por rota
 supabase/migrations/    tabelas, RLS, gatilhos e permissões (SQL versionado)
 supabase/tests/         testes do banco (isolamento, saldos, concorrência)
 supabase/seed.sql       dados fictícios
-netlify/functions/      backend Node com Drizzle, a partir do card #73 (hoje vazio)
 tests/                  testes unitários (sem banco)
-tests/integracao/       testes de integração (API local, usuários fictícios)
+tests/integracao/       testes de integração (API e backend locais, usuários fictícios)
 .github/workflows/      CI e conferências automáticas dos PRs
-scripts/                verificador de segredos
+scripts/                servidor local, preparo do backend, verificador de segredos e changelog
 .githooks/              hooks do Git
 docs/                   changelog da API
 ```

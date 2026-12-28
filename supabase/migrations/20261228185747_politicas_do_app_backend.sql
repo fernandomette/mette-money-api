@@ -1,0 +1,2 @@
+CREATE POLICY "backend_le_o_proprio_perfil" ON "profiles" AS PERMISSIVE FOR SELECT TO "app_backend" USING (auth_user_id = (select auth.uid()));--> statement-breakpoint
+CREATE POLICY "backend_altera_o_proprio_perfil_ativo" ON "profiles" AS PERMISSIVE FOR UPDATE TO "app_backend" USING (auth_user_id = (select auth.uid()) and status = 'ativo') WITH CHECK (auth_user_id = (select auth.uid()) and status = 'ativo');
