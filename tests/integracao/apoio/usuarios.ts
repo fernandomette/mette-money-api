@@ -34,6 +34,10 @@ export async function criarUsuarioFicticio(): Promise<UsuarioFicticio> {
   return { id: data.user.id, email, senha };
 }
 
+/**
+ * Só para usuário sem perfil. Quem tem perfil não é mais apagado (D35): esses testes usam pessoas novas
+ * a cada execução e deixam as linhas no banco local.
+ */
 export async function apagarUsuarioFicticio(usuario: UsuarioFicticio) {
   const { error } = await clienteDoBackend().auth.admin.deleteUser(usuario.id);
   if (error) throw error;

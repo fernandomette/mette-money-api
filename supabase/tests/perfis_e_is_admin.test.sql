@@ -113,7 +113,10 @@ reset role;
 
 -- 5. Nada mudou depois de todas as tentativas
 select is_empty('select 1 from private.user_privileges where is_admin', 'ninguém foi promovido');
-select is_empty($$ select 1 from public.profiles where status <> 'ativo' $$, 'nenhum status mudou');
+select is_empty(
+  $$ select 1 from public.profiles where status <> 'ativo' and auth_user_id in
+     ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b') $$, 'nenhum status mudou'
+);
 
 -- 6. Só o acesso administrativo ao banco altera, e `updated_at` acompanha
 update public.profiles set updated_at = '2000-01-01', status = 'inativo'

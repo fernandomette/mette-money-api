@@ -12,8 +12,8 @@ declare module 'vitest' {
   }
 }
 
-// Roda uma vez, antes de todos os testes de integração. Os testes criam e apagam usuários: nunca
-// podem apontar para um banco remoto.
+// Roda uma vez, antes de todos os testes de integração. Os testes criam usuários e linhas que
+// ficam no banco: nunca podem apontar para um banco remoto.
 export default function preparar(project: TestProject) {
   project.provide('backendUrl', lerConfiguracaoLocal().DATABASE_URL);
   for (const [nome, valor] of Object.entries(lerSupabaseLocal())) {

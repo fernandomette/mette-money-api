@@ -1,6 +1,6 @@
--- Regra do projeto: RLS "default deny" em toda tabela exposta pela API.
+-- Regra do projeto: RLS "default deny" em toda tabela do projeto.
 -- Este teste olha o catálogo do PostgreSQL, então cobre sozinho cada tabela nova: se uma migration
--- criar tabela no schema public sem RLS, o CI fica vermelho.
+-- criar tabela sem RLS, o CI fica vermelho.
 begin;
 
 create extension if not exists pgtap with schema extensions;
@@ -12,11 +12,11 @@ select is_empty(
   $$
     select c.oid::regclass::text
     from pg_class c
-    where c.relnamespace = 'public'::regnamespace
+    where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
       and c.relkind in ('r', 'p')
       and not c.relrowsecurity
   $$,
-  'toda tabela do schema public tem RLS ligado'
+  'toda tabela dos schemas public e private tem RLS ligado'
 );
 
 select is_empty(

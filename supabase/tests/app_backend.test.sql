@@ -70,12 +70,12 @@ select is_empty(
   'app_backend não entra nos schemas private e auth nem cria objetos em schema nenhum'
 );
 
--- Vale para as tabelas de hoje e para as próximas: `anon` e `authenticated` sem nenhuma permissão.
+-- Vale para as tabelas de hoje e para as próximas: os papéis da API sem nenhuma permissão.
 select is_empty(
   $$
     select papel, c.oid::regclass, permissao
     from pg_class c,
-         unnest(array['anon', 'authenticated']) as papel,
+         unnest(array['anon', 'authenticated', 'service_role']) as papel,
          unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as permissao
     where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
       and c.relkind in ('r', 'p', 'v', 'm')

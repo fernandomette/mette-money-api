@@ -21,11 +21,10 @@ describe('tabelas em TypeScript e no banco', () => {
 
     const vazio = generateDrizzleJson({});
     const comandos = await generateMigration(vazio, generateDrizzleJson(tabelas, vazio.id));
-    // O mínimo do Supabase Auth para onde as tabelas apontam.
+    // O mínimo do Supabase Auth que as tabelas usam.
     await temporario.unsafe(`
       create schema auth;
       create table auth.users (id uuid primary key);
-      create table auth.sessions (id uuid primary key);
       create function auth.uid() returns uuid language sql as 'select null::uuid';
     `);
     await temporario.unsafe(comandos.join('\n'));
