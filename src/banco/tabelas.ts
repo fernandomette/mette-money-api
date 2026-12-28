@@ -117,8 +117,8 @@ export const profiles = pgTable(
     }).onDelete('restrict'),
     check('profiles_nome_check', sql`btrim(nome) <> '' and char_length(nome) <= 120`),
     check('profiles_status_check', sql`status in ('ativo', 'inativo')`),
-    // A leitura não exige perfil ativo nem sessão aprovada: o app precisa dela para avisar que a conta
-    // está inativa e para o fluxo de aprovar o dispositivo.
+    // A leitura não exige perfil ativo nem sessão aprovada: `comoUsuario` precisa dela para descobrir
+    // que a conta está inativa e recusar, e o cadastro, para o fluxo de aprovar o dispositivo.
     pgPolicy('backend_le_o_proprio_perfil', {
       for: 'select',
       to: appBackend,

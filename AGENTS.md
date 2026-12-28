@@ -81,7 +81,7 @@ Restrições, RLS e gatilhos continuam no banco como última defesa.
 
 - Quem decide é um lugar só: `private.ambientes_liberados()`, que devolve os ambientes que a pessoa pode usar agora. Exige, ao mesmo tempo, perfil ativo, vínculo ativo, ambiente ativo, nenhum deles apagado, e sessão aprovada (`private.sessao_aprovada()`: linha aberta e dentro da validade em `device_sessions`, do mesmo usuário e sessão do token, com dispositivo verificado e não revogado). Não repita essas condições em outra regra.
 - Em `tabelas.ts`, use `ambienteLiberado(t.workspaceId)` e, para o que só admin e proprietário fazem, `ambienteAdministrado(t.workspaceId)`. O formato `= any (array(select ...))` faz a função rodar uma vez por consulta e usa o índice; não troque por `in (select ...)`.
-- Sem sessão aprovada, a pessoa só lê o próprio perfil. Usuário inativo também o lê, para o app avisar.
+- Sem sessão aprovada, a pessoa só lê o próprio perfil. `comoUsuario` usa essa leitura para recusar conta inativa em toda chamada (403 `conta_inativa`); o app deve encerrar a sessão ao receber esse código.
 - O RLS é a segunda barreira: a rota confere o vínculo antes e filtra por `workspace_id`.
 
 **Tabela nova do ambiente** (receita; quem confere é `supabase/tests/padrao_das_tabelas_do_ambiente.test.sql`):

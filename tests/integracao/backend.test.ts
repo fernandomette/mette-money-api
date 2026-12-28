@@ -85,15 +85,13 @@ describe('backend com Drizzle e app_backend', () => {
       expect(await nomeNoBanco(bruno)).toBe('Bruno Fictício');
     });
 
-    it('usuário inativo não altera o próprio perfil', async () => {
+    it('conta inativa é recusada antes de qualquer operação', async () => {
       await admin`update public.profiles set status = 'inativo' where auth_user_id = ${bruno.id}`;
       try {
-        const alteradas = await comoUsuario(
-          como(bruno),
-          (tx) => tx.update(profiles).set({ nome: 'Outro' }).returning(),
-          banco,
-        );
-        expect(alteradas).toEqual([]);
+        let executou = false;
+        const pedido = comoUsuario(como(bruno), async () => (executou = true), banco);
+        await expect(pedido).rejects.toMatchObject({ status: 403, codigo: 'conta_inativa' });
+        expect(executou).toBe(false);
       } finally {
         await admin`update public.profiles set status = 'ativo' where auth_user_id = ${bruno.id}`;
       }
@@ -231,6 +229,20 @@ describe('backend com Drizzle e app_backend', () => {
       expect(await resposta.json()).toEqual({
         usuario: { id: bruno.id, perfil: { nome: 'Bruno Fictício', status: 'ativo' } },
       });
+    });
+
+    it('quem é inativado com o app aberto é barrado na chamada seguinte', async () => {
+      const { token } = await login(bruno);
+      expect((await chamar(token)).status).toBe(200);
+
+      await admin`update public.profiles set status = 'inativo' where auth_user_id = ${bruno.id}`;
+      try {
+        const resposta = await chamar(token);
+        expect(resposta.status).toBe(403);
+        expect(await resposta.json()).toMatchObject({ erro: { codigo: 'conta_inativa' } });
+      } finally {
+        await admin`update public.profiles set status = 'ativo' where auth_user_id = ${bruno.id}`;
+      }
     });
 
     it('recusa mandar o id de outra pessoa', async () => {

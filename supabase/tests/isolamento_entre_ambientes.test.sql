@@ -8,7 +8,7 @@ set local client_min_messages = warning;
 -- Só nesta transação: deixa o teste agir como o usuário do backend.
 grant app_backend to postgres with set true;
 
-select plan(48);
+select plan(49);
 
 -- Ambientes: 1 é da Ana (a), 2 é do Bruno (b). Caio (c) é membro dos dois; Davi (d), admin do 1;
 -- Mia (e), Master global sem vínculo; Fábio (f) foi removido do 1 ontem.
@@ -162,6 +162,13 @@ select is(
   ('5c', '1', 'com sessão aprovada, altera o próprio nome'),
   ('6c', '0', 'login sem aprovação não altera o próprio nome')
 ) as t(sessao, esperado, caso);
+
+update public.profiles set status = 'inativo' where auth_user_id = pg_temp.id('c');
+select is(
+  pg_temp.como('c', $$ with u as (update public.profiles set nome = 'Outro' returning 1) select count(*) from u $$),
+  '0', 'conta inativa não altera o próprio nome'
+);
+update public.profiles set status = 'ativo' where auth_user_id = pg_temp.id('c');
 
 -- 4. Quem altera os vínculos. Sem filtro nenhum: devolve ambiente/pessoa de cada linha alterada.
 select is(

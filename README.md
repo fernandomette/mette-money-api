@@ -149,7 +149,7 @@ Em toda consulta, o banco pergunta: "quais ambientes esta pessoa pode usar agora
 
 | Conferência | Se falhar |
 |---|---|
-| Perfil ativo e não apagado | Bloqueia todos os ambientes |
+| Perfil ativo e não apagado | Bloqueia todos os ambientes. Conta inativa é recusada em qualquer chamada, com `conta_inativa` (403) |
 | Vínculo ativo e não apagado | Bloqueia só aquele ambiente |
 | Ambiente ativo e não apagado | Bloqueia todos os membros dele |
 | Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o próprio perfil |
