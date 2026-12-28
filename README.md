@@ -5,22 +5,39 @@ Banco de dados, regras de segurança e backend do **Mette Money**, um controle f
 | Repositório | Conteúdo |
 |---|---|
 | [mette-money-app](https://github.com/fernandomette/mette-money-app) | Frontend (Expo, web e celular) e documentação principal: especificação, roadmap e plano |
-| **mette-money-api** (este) | PostgreSQL via Supabase: tabelas, regras RLS, funções transacionais (RPC), testes do banco e backend Node |
+| **mette-money-api** (este) | Backend Node com Drizzle, PostgreSQL via Supabase (tabelas e regras RLS) e testes |
 
 > **Fase atual: desenvolvimento 100% local.** Sem Supabase remoto, sem deploy. Somente dados fictícios.
 
 ## Como o frontend usa esta API
 
 ```text
-mette-money-app  ── HTTPS + token do usuário ──>  API (Supabase)
-                                                   ├─ valida o token (Supabase Auth)
-                                                   ├─ aplica RLS: só dados do ambiente permitido
-                                                   ├─ executa RPCs transacionais
+mette-money-app  ── login ─────────────────────>  Supabase Auth (devolve o token)
+
+mette-money-app  ── HTTPS + token do usuário ──>  Backend Node (netlify/functions)
+                                                   ├─ confere o login e valida a entrada (Zod)
+                                                   ├─ abre uma transação do Drizzle ORM
+                                                   │  e informa ao banco quem está agindo
+                                                   │      │
+                                                   │      └──>  PostgreSQL, com o usuário app_backend
+                                                   │             └─ RLS: segunda barreira
                                                    └─ devolve a resposta
-mette-money-app  <── dados ───────────────────────  (validados com Zod no frontend)
+mette-money-app  <── dados ─────────────────────  (validados com Zod no frontend)
 ```
 
-O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas.
+O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
+
+> **Situação em 28/12/2026:** este é o desenho aprovado, ainda não implementado. Hoje existem as tabelas dos cards #2, #3 e #4, sem acesso para nenhum papel da API. O backend entra no card [#73](https://github.com/fernandomette/mette-money-api/issues/73); exclusão lógica, autoria e auditoria, no [#74](https://github.com/fernandomette/mette-money-api/issues/74).
+
+## Decisões de acesso a dados (D33 a D35)
+
+| Decisão | O que significa na prática |
+|---|---|
+| **D33** Backend obrigatório | Todo acesso segue app -> backend -> Drizzle -> PostgreSQL. O backend usa um usuário próprio do banco, `app_backend`, que não é dono das tabelas e não ignora RLS. `anon` e `authenticated` não têm acesso às tabelas |
+| **D34** Tudo no Drizzle | As tabelas são descritas em TypeScript e o Drizzle Kit gera o SQL em `supabase/migrations`; a Supabase CLI aplica. Operações financeiras críticas são transações do Drizzle, no lugar de funções RPC |
+| **D35** Nada é apagado de verdade | Apagar é preencher `deleted_at`. Toda linha guarda quem criou, alterou e apagou, e toda alteração vai para `audit_logs`. O backend não tem permissão de `DELETE` |
+
+O texto completo está na seção 1 da [especificação](https://github.com/fernandomette/mette-money-app/blob/homolog/docs/METTE_MONEY_PROJECT_SPEC.mdx); as regras para quem desenvolve, no [AGENTS.md](AGENTS.md).
 
 ## Pré-requisitos
 
@@ -105,7 +122,7 @@ npm run db:status
 O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **caixa de e-mail de testes** e as chaves locais.
 
 - A *publishable key* e a URL vão para o `.env.local` do **frontend**.
-- A *secret key* fica somente no `.env` **deste** repositório.
+- A *secret key* e a senha do banco ficam somente no `.env` **deste** repositório.
 
 > **Windows - portas na rede:** o Docker Desktop publica as portas do Supabase em todas as interfaces (`0.0.0.0`). Mantenha o Firewall do Windows ativo e, como reforço, crie uma regra de bloqueio (PowerShell **como administrador**):
 >
@@ -120,9 +137,9 @@ O `db:status` mostra a URL da **API**, do **Studio** (painel do banco), da **cai
 | Script | O que faz |
 |---|---|
 | `npm run db:start` / `db:stop` / `db:status` | Liga, desliga e mostra o Supabase local |
-| `npm run db:test` | Testes do banco (RLS, RPCs), em pgTAP; exige o Supabase local ligado |
+| `npm run db:test` | Testes do banco (RLS, restrições, gatilhos e funções), em pgTAP; exige o Supabase local ligado |
 | `npm test` | Testes unitários (Vitest), sem banco |
-| `npm run test:integracao` | Testes de integração (Vitest): chamam a API local como o app chamaria; exige o Supabase local ligado |
+| `npm run test:integracao` | Testes de integração (Vitest): fazem login com usuários fictícios e chamam a API local; a partir do card #73, também o backend, como o app fará. Exige o Supabase local ligado |
 | `npm run check:secrets` | Procura arquivos e segredos proibidos |
 | `npm run check:changelog` | Confere o nome e o formato dos arquivos de `docs/changelog/` |
 | `npm run changelog:release` | Junta os arquivos de `docs/changelog/` no `docs/CHANGELOG.md` e os apaga; só na preparação da release |
@@ -150,8 +167,8 @@ Os testes de integração criam usuários fictícios e os apagam no fim. Eles le
 
 App e API são publicados separadamente. Para que uma publicação nunca quebre a outra:
 
-- Nunca remover ou renomear tabela, coluna, parâmetro ou campo que o frontend usa.
-- Mudanças são **aditivas**: novos campos e novas RPCs podem entrar a qualquer momento.
+- Nunca remover ou renomear rota, parâmetro ou campo de resposta que o frontend usa, nem tabela ou coluna de que essas respostas dependem.
+- Mudanças são **aditivas**: novos campos e novas rotas podem entrar a qualquer momento.
 - Para retirar algo: primeiro o frontend deixa de usar e é publicado; depois a API remove, em outro PR.
 
 ## Fluxo de trabalho
@@ -200,10 +217,10 @@ Checklist antes de cada push: `git status`, `git diff --cached --stat`, ler o di
 
 ```text
 supabase/config.jsonc   configuração do Supabase local
-supabase/migrations/    tabelas, RLS e RPCs (SQL versionado)
+supabase/migrations/    tabelas, RLS, gatilhos e permissões (SQL versionado)
 supabase/tests/         testes do banco (isolamento, saldos, concorrência)
 supabase/seed.sql       dados fictícios
-netlify/functions/      backend Node (convites, e-mail, backup, IA futura)
+netlify/functions/      backend Node com Drizzle, a partir do card #73 (hoje vazio)
 tests/                  testes unitários (sem banco)
 tests/integracao/       testes de integração (API local, usuários fictícios)
 .github/workflows/      CI e conferências automáticas dos PRs

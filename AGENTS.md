@@ -1,7 +1,7 @@
 # Mette Money API - instruções para agentes
 
-Este repositório contém o banco de dados (Supabase/PostgreSQL), as regras de acesso (RLS), as funções transacionais (RPC) e o backend Node do Mette Money.
-A especificação e o roadmap ficam no repositório do frontend: `fernandomette/mette-money-app` (`docs/METTE_MONEY_PROJECT_SPEC.mdx` e `docs/METTE_MONEY_IMPLEMENTATION_ROADMAP.mdx`). Leia-os antes de implementar e preserve as decisões D01-D32.
+Este repositório contém o backend Node com Drizzle, o banco de dados (Supabase/PostgreSQL) e as regras de acesso (RLS) do Mette Money.
+A especificação e o roadmap ficam no repositório do frontend: `fernandomette/mette-money-app` (`docs/METTE_MONEY_PROJECT_SPEC.mdx` e `docs/METTE_MONEY_IMPLEMENTATION_ROADMAP.mdx`). Leia-os antes de implementar e preserve as decisões D01-D35.
 
 ## Regras do projeto
 
@@ -9,19 +9,56 @@ A especificação e o roadmap ficam no repositório do frontend: `fernandomette/
 - Fase atual: **somente local**. Não executar `supabase link`, `db push`, deploy, nem conectar Netlify, DNS ou SMTP externo.
 - Somente dados fictícios. Nunca credenciais, tokens ou dados financeiros reais no repositório, em seeds, logs ou testes.
 - Dinheiro em inteiros de unidades mínimas (centavos); nunca ponto flutuante. Cotações com decimal exato.
-- Operações financeiras críticas via RPC transacional com idempotência e `expected_version`.
+- Operações financeiras críticas são transações do Drizzle no backend (ver "Acesso a dados").
 - RLS default deny em toda tabela; testar acesso cruzado entre ambientes.
-- A secret key do Supabase é usada somente no backend; nunca exposta ao frontend.
+- A secret key do Supabase e a senha do banco são usadas somente no backend; nunca expostas ao frontend nem em `EXPO_PUBLIC_*`. A secret key ignora o RLS: não a use para ler ou gravar tabelas.
 - Não executar comandos destrutivos (`supabase db reset`, `git push --force`, etc.) sem aprovação.
 - Não declarar testes aprovados sem executá-los. Ao concluir uma tarefa: registrar a mudança em `docs/changelog/`.
 - Conflito com a especificação: registrar divergência e pedir decisão antes de alterar regra financeira aprovada.
+
+## Acesso a dados (D33 a D35)
+
+Regras aprovadas em 28/12/2026, válidas para todo card novo. A base é criada nos cards #73 (backend, Drizzle e `app_backend`) e #74 (exclusão lógica, autoria e auditoria); o #5 e os seguintes dependem dos dois. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
+
+**Caminho único (D33):** app -> backend Node (`netlify/functions`) -> Drizzle ORM -> PostgreSQL.
+
+- O backend confere o login, valida a entrada com Zod e só então abre a transação. Dentro dela, informa ao banco quem está agindo.
+- A conexão usa `app_backend`: não é dono das tabelas, não ignora RLS e tem só as permissões necessárias. Nunca conectar o backend como `postgres` ou outro papel que ignore RLS.
+- Regras de RLS são escritas para o `app_backend`. `anon` e `authenticated` continuam sem acesso às tabelas.
+- Usuário e sessão saem do login conferido, nunca do que o cliente enviou. O ambiente pedido só vale depois de conferido o vínculo ativo com ele.
+
+**Tabelas e migrations (D34):**
+
+- Tabela nova ou alterada: mudar a descrição em TypeScript e gerar o SQL com o Drizzle Kit em `supabase/migrations`. A Supabase CLI aplica.
+- Gatilhos, permissões, funções e chave conferida só no fim da transação: migration vazia criada pelo Drizzle Kit, com SQL escrito à mão.
+- Migration já aplicada não muda, inclusive as dos cards #2, #3 e #4.
+- Drizzle ORM na versão estável 0.45.x. Drizzle Kit só em `devDependencies`: ele traz 4 alertas moderados no `npm audit`.
+- Não criar RPC para operação financeira. A função `private.aceitar_convite` é substituída no card #6, mantendo os testes atuais.
+
+**Operação financeira crítica (D34), sempre com os cinco itens:**
+
+1. uma transação do Drizzle, com rollback integral em falha;
+2. trava dos registros envolvidos;
+3. idempotência: chave + hash do conteúdo;
+4. conferência de `expected_version`, com 409 em conflito;
+5. teste de concorrência.
+
+Restrições, RLS e gatilhos continuam no banco como última defesa.
+
+**Exclusão, autoria e auditoria (D35):**
+
+- Nunca usar `DELETE` em tabela do projeto. Apagar é preencher `deleted_at` e `deleted_by`; `status = 'inativo'` é pausar.
+- Tabela nova nasce com `created_at`, `updated_at`, `deleted_at`, `created_by`, `updated_by` e `deleted_by`, sem `DELETE` para o backend, com o gatilho que o recusa e com o gatilho de auditoria.
+- Consulta comum não devolve linha com `deleted_at` preenchido. Índice único considera só as linhas não apagadas, quando fizer sentido.
+- `audit_logs` e `security_events` só recebem inclusões (sem `updated_at` nem `deleted_at`) e nunca guardam segredo.
+- Movimento conciliado é estornado. Sair da conta encerra a linha de `device_sessions`.
 
 ## Compatibilidade com o frontend
 
 O frontend (`mette-money-app`) é publicado separadamente e valida as respostas com Zod.
 
-- **Nunca** remover ou renomear tabela, coluna, parâmetro ou campo de retorno que o frontend usa.
-- Mudanças são aditivas: novos campos e novas RPCs podem ser criados a qualquer momento.
+- **Nunca** remover ou renomear rota, parâmetro ou campo de resposta que o frontend usa, nem tabela ou coluna de que essas respostas dependem.
+- Mudanças são aditivas: novos campos e novas rotas podem ser criados a qualquer momento.
 - Para retirar algo: (1) o frontend deixa de usar e é publicado; (2) só então a API remove, em outro PR.
 - Toda mudança de contrato é descrita no PR e no arquivo dele em `docs/changelog/`.
 
@@ -49,5 +86,8 @@ npm run db:test             # testes do banco (pgTAP)
 npm test                    # testes unitários (Vitest, sem banco)
 npm run test:integracao     # testes de integração (Vitest + Supabase local ligado)
 npm run check:secrets
-npx supabase migration new <nome>
+npx supabase migration new <nome>   # cria migration vazia; só até o card #73
+npx supabase migration up --local   # aplica as migrations novas no banco local
 ```
+
+A partir do card #73, migrations novas são criadas pelo Drizzle Kit (D34), e o comando dele substitui o `migration new` nesta lista.
