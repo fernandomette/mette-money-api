@@ -115,6 +115,7 @@ export const userPrivileges = privado
 // Card #79: companhias (D36)
 // ---------------------------------------------------------------------------
 
+/** Agrupa ambientes e pessoas. Uma nunca enxerga outra. É inativada, nunca apagada de verdade. */
 export const companies = pgTable(
   'companies',
   {
@@ -130,7 +131,10 @@ export const companies = pgTable(
   ],
 );
 
-/** Quem participa da companhia. É aqui, e só aqui, que fica o papel da pessoa. */
+/**
+ * Quem participa da companhia. É aqui, e só aqui, que fica o papel da pessoa. Pode não sobrar nenhum
+ * administrador.
+ */
 export const companyMembers = pgTable(
   'company_members',
   {
