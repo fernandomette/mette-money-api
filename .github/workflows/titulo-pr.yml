@@ -6,6 +6,8 @@
 #   sync: Main -> Homolog                     sincronização depois de um HotFix/HotFeature
 #   fix|test|refactor|chore|docs|ci: <título> trabalho sem card do quadro (ex.: HotFix urgente);
 #                                             feat sempre tem card
+#   chore(deps): <título>                     atualização de dependência aberta pelo Dependabot
+#                                             (chore(deps-dev) quando é de desenvolvimento)
 #
 # Tipos: feat, fix, docs, chore, ci, test, refactor.
 # Se o título estiver fora do padrão, o check fica vermelho. Para corrigir, basta editar o
@@ -32,7 +34,7 @@ jobs:
           card='^(feat|fix|docs|chore|ci|test|refactor): Etapa [0-9]{2} - Card #[0-9]+ / .+$'
           release='^Homolog -> Main$'
           sync='^sync: Main -> Homolog$'
-          manutencao='^(fix|test|refactor|chore|docs|ci): .+$'
+          manutencao='^(fix|test|refactor|chore|chore\(deps(-dev)?\)|docs|ci): .+$'
           if [[ "$TITULO" =~ $card || "$TITULO" =~ $release || "$TITULO" =~ $sync ]]; then
             echo "Título OK: $TITULO"
           elif [[ "$TITULO" =~ $manutencao && ! "$TITULO" =~ Etapa ]]; then
