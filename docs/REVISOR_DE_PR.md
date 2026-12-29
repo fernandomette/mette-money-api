@@ -195,7 +195,7 @@ Objetivo: o código será fácil de entender e mudar daqui a seis meses.
 | ID | Verificação | Tipo | Severidade | Como verificar |
 |---|---|---|---|---|
 | E6.01 | Faz o que a descrição diz — nem menos, nem mais | MANUAL | BLOQUEANTE | Ler o diff inteiro com a descrição ao lado |
-| E6.02 | Nomes claros e consistentes com o domínio (mesmos termos da especificação) | MANUAL | IMPORTANTE | — |
+| E6.02 | Nomes novos no código em inglês, claros e com o mesmo termo para a mesma coisa (`CLAUDE.md`, "Nomes em inglês") | MANUAL | IMPORTANTE | — |
 | E6.03 | Funções pequenas, uma responsabilidade; sem duplicação de lógica já existente | MANUAL | IMPORTANTE | Procurar função parecida no projeto |
 | E6.04 | Tratamento de erro em todo caminho que pode falhar (rede, validação, banco); nada de `catch` vazio | AUTO+MANUAL | IMPORTANTE | Regex `catch\s*\([^)]*\)\s*\{\s*\}` |
 | E6.05 | Sem código morto, comentado ou `TODO` sem issue | AUTO | SUGESTÃO | Regex `TODO|FIXME|XXX` |

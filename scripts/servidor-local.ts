@@ -1,10 +1,13 @@
 // Servidor de desenvolvimento: `npm run dev`. Faz o papel da Netlify nesta máquina, sem conta nem
 // login: cada arquivo de netlify/functions vira uma rota, no endereço do `config.path` dele.
 
+import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { ErroDaApi } from '../src/http/erros.ts';
+import { errorBody } from '../src/http/rota.ts';
 
 type Funcao = (req: Request) => Promise<Response>;
 
@@ -14,7 +17,7 @@ export async function criarServidor() {
   const rotas = new Map<string, Funcao>();
   for (const arquivo of readdirSync(PASTA).filter((nome) => nome.endsWith('.ts'))) {
     const modulo = await import(new URL(arquivo, PASTA).href);
-    rotas.set(modulo.config.path, modulo.default);
+    for (const path of [modulo.config.path].flat()) rotas.set(path, modulo.default);
   }
 
   return createServer(async (req, res) => {
@@ -33,7 +36,7 @@ export async function criarServidor() {
             }),
           )
         : Response.json(
-            { erro: { codigo: 'rota_nao_encontrada', mensagem: 'Rota não encontrada.' } },
+            errorBody(new ErroDaApi(404, 'rota_nao_encontrada', 'Rota não encontrada.')),
             { status: 404 },
           );
       res.writeHead(resposta.status, Object.fromEntries(resposta.headers));
@@ -47,9 +50,13 @@ export async function criarServidor() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const porta = 8888;
+  // Mostrado em `/`: ajuda a saber qual versão do código está ligada. Sem Git ou fora de um repositório,
+  // `spawnSync` não lança erro: o commit só fica vazio, e o servidor liga do mesmo jeito.
+  const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
+  if (git.status === 0) process.env.COMMIT_REF ??= git.stdout.trim();
   const servidor = await criarServidor();
   // Só nesta máquina: 127.0.0.1 não é alcançável pela rede.
   servidor.listen(porta, '127.0.0.1', () => {
-    console.log(`Backend local em http://127.0.0.1:${porta}/api/verificacao`);
+    console.log(`Backend local em http://127.0.0.1:${porta}`);
   });
 }
