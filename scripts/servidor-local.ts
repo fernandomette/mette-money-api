@@ -1,7 +1,7 @@
 // Servidor de desenvolvimento: `npm run dev`. Faz o papel da Netlify nesta máquina, sem conta nem
 // login: cada arquivo de netlify/functions vira uma rota, no endereço do `config.path` dele.
 
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
@@ -48,8 +48,10 @@ export async function criarServidor() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const porta = 8888;
-  // Mostrado em `/`: ajuda a saber qual versão do código está ligada.
-  process.env.COMMIT_REF ??= execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  // Mostrado em `/`: ajuda a saber qual versão do código está ligada. Sem Git ou fora de um repositório,
+  // `spawnSync` não lança erro: o commit só fica vazio, e o servidor liga do mesmo jeito.
+  const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
+  if (git.status === 0) process.env.COMMIT_REF ??= git.stdout.trim();
   const servidor = await criarServidor();
   // Só nesta máquina: 127.0.0.1 não é alcançável pela rede.
   servidor.listen(porta, '127.0.0.1', () => {
