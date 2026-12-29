@@ -180,7 +180,7 @@ Objetivo: o dinheiro está certo. Erro aqui é o mais caro do sistema.
 | E5.07 | **Teste de invariantes** incluído: saldos fecham, partidas somam zero, parcelas somam o total, nada é criado/perdido em falha | SEMI | BLOQUEANTE | Teste novo cobre o caminho alterado |
 | E5.08 | Casos de borda testados: centavo que sobra na divisão de parcelas, valor zero, negativo, virada de mês/ano, fuso horário | SEMI | IMPORTANTE | Ler os testes |
 | E5.09 | Impacto em **backup/restauração XLSX** avaliado: entidade/coluna nova entra na exportação e na restauração? | MANUAL | BLOQUEANTE | Descrição do PR responde isso |
-| E5.10 | Nenhuma decisão D01–D35 alterada silenciosamente. Se alterou, há registro da divergência e aprovação | MANUAL | BLOQUEANTE | Comparar com `docs/METTE_MONEY_PROJECT_SPEC.mdx` |
+| E5.10 | Nenhuma decisão D01–D37 alterada silenciosamente. Se alterou, há registro da divergência e aprovação | MANUAL | BLOQUEANTE | Comparar com `docs/METTE_MONEY_PROJECT_SPEC.mdx` |
 | E5.11 | O PR respeita a **etapa atual** do roadmap (não adianta trabalho de etapa futura) | MANUAL | IMPORTANTE | `docs/PLANO_DE_EXECUCAO.md` |
 | E5.12 | **Teste de concorrência** na operação crítica: duas chamadas ao mesmo tempo no mesmo registro não duplicam nem corrompem o saldo (D34) | SEMI | BLOQUEANTE | Teste com duas conexões simultâneas em `tests/integracao/` |
 

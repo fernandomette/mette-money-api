@@ -27,7 +27,7 @@ mette-money-app  <── dados ────────────────�
 
 O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
 
-> **Situação em 28/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. O banco já recusa `DELETE`, registra o autor de cada mudança, grava a auditoria e separa os ambientes. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
+> **Situação em 29/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. O banco já recusa `DELETE`, registra o autor de cada mudança, grava a auditoria e separa as companhias e os ambientes. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
 
 ## Decisões de acesso a dados (D33 a D35)
 
@@ -143,6 +143,24 @@ Gatilhos, permissões, funções e chaves conferidas só no fim da transação n
 
 **Tabela nova** precisa das seis colunas de controle e dos quatro gatilhos e, se for de um ambiente, da chave composta e das regras de RLS (receitas no [AGENTS.md](AGENTS.md)). Se faltar algum, `npm run db:test` diz qual tabela está incompleta.
 
+## Companhias e papéis
+
+Uma pessoa participa de várias companhias, e cada companhia tem vários ambientes. O papel é da companhia: a mesma pessoa pode ser administradora em uma e membro em outra (decisão D36).
+
+| Ação | Membro | Administrador |
+|---|---|---|
+| Usar ambientes | Só os liberados para ele | Todos os da companhia |
+| Criar ambiente | Não | Sim |
+| Ativar e desativar ambiente | Não | Só os que ele criou |
+| Retirar pessoas da companhia | Não | Sim, inclusive outro administrador e o último |
+
+- Uma companhia nunca enxerga outra, nem numa consulta sem filtro.
+- Ambiente desativado pelo Master só volta pelo Master. O banco guarda essa origem, e o comando enviado não a altera.
+- Companhia sem administrador: os membros continuam nos ambientes liberados.
+- O Master não lê dados financeiros de companhia alheia nem entra nela sem convite de um administrador. O painel dele ainda não existe.
+
+Os casos estão em `supabase/tests/companhias_e_papeis.test.sql` e `tests/integracao/companhias.test.ts`.
+
 ## Isolamento entre ambientes
 
 Em toda consulta, o banco pergunta: "quais ambientes esta pessoa pode usar agora?". Só entra na resposta o ambiente em que **tudo** isto vale:
@@ -150,12 +168,14 @@ Em toda consulta, o banco pergunta: "quais ambientes esta pessoa pode usar agora
 | Conferência | Se falhar |
 |---|---|
 | Perfil ativo e não apagado | Bloqueia todos os ambientes. Conta inativa é recusada em qualquer chamada, com `conta_inativa` (403) |
-| Vínculo ativo e não apagado | Bloqueia só aquele ambiente |
-| Ambiente ativo e não apagado | Bloqueia todos os membros dele |
+| Companhia ativa e não apagada | Bloqueia todos os ambientes dela |
+| Vínculo com a companhia ativo e não apagado | Bloqueia só aquela companhia |
+| Para membro: ambiente liberado, com vínculo ativo e não apagado | Bloqueia só aquele ambiente |
+| Ambiente ativo e não apagado | Bloqueia os dados dele para todos. O administrador ainda o vê na lista, para poder reativar |
 | Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o próprio perfil |
 
 - A conferência fica em um lugar só, a função `private.ambientes_liberados`, e vale já na chamada seguinte à mudança.
-- Membro lê o ambiente e os vínculos. Só admin e proprietário pausam ou removem alguém, e ninguém mexe no vínculo do proprietário.
+- Membro lê o ambiente e os vínculos dele. Só o administrador da companhia tira ou devolve o ambiente de alguém.
 - Uma linha não consegue apontar para outra de um ambiente diferente: a chave estrangeira leva o `workspace_id` junto.
 - Quem tenta por fora do backend (API do Supabase, GraphQL, funções, arquivos ou tempo real) não alcança nada, com ou sem login.
 

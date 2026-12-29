@@ -1,7 +1,7 @@
 # Mette Money API - instruções para agentes
 
 Este repositório contém o backend Node com Drizzle, o banco de dados (Supabase/PostgreSQL) e as regras de acesso (RLS) do Mette Money.
-A especificação e o roadmap ficam no repositório do frontend: `fernandomette/mette-money-app` (`docs/METTE_MONEY_PROJECT_SPEC.mdx` e `docs/METTE_MONEY_IMPLEMENTATION_ROADMAP.mdx`). Leia-os antes de implementar e preserve as decisões D01-D35.
+A especificação e o roadmap ficam no repositório do frontend: `fernandomette/mette-money-app` (`docs/METTE_MONEY_PROJECT_SPEC.mdx` e `docs/METTE_MONEY_IMPLEMENTATION_ROADMAP.mdx`). Leia-os antes de implementar e preserve as decisões D01-D37.
 
 ## Regras do projeto
 
@@ -18,7 +18,7 @@ A especificação e o roadmap ficam no repositório do frontend: `fernandomette/
 
 ## Acesso a dados (D33 a D35)
 
-Regras aprovadas em 28/12/2026, válidas para todo card novo. A base são os cards #73 (backend, Drizzle e `app_backend`), #74 (exclusão lógica, autoria e auditoria) e #5 (RLS entre ambientes), os três feitos. Ordem da Etapa 02: #73, #74, #5, #6, #8, #9, #10.
+Regras aprovadas em 28/12/2026, válidas para todo card novo. A base são os cards #73 (backend, Drizzle e `app_backend`), #74 (exclusão lógica, autoria e auditoria) e #5 (RLS entre ambientes), os três feitos. Ordem da Etapa 02: #73, #74, #5, #79 (companhias), #6, #8, #9, #10.
 
 **Caminho único (D33):** app -> backend Node (`netlify/functions`) -> Drizzle ORM -> PostgreSQL.
 
@@ -71,18 +71,28 @@ Restrições, RLS e gatilhos continuam no banco como última defesa.
 - Coluna nova só entra na auditoria se for posta na lista do gatilho `auditar`: decida em cada migration.
 - O autor vem de `auth.uid()`, no gatilho. O backend não envia `created_by`, `updated_by` nem `deleted_by`, e não recebe permissão nessas colunas. Sem usuário na transação, o autor fica vazio.
 - Nenhuma chave estrangeira com `cascade` ou `set null`.
+- O `tx.insert(tabela)` do Drizzle cita todas as colunas, inclusive as que o backend não pode gravar, e o banco recusa (42501). Para inserir, use ``tx.execute(sql`insert into ... (colunas liberadas) ...`)``, como em `tests/integracao/companhias.test.ts`.
 - Regra de RLS de leitura usa `naoApagada` (`deleted_at is null or deleted_at = now()`), nunca só `deleted_at is null`: assim o PostgreSQL recusa (42501) o próprio `UPDATE` que preenche `deleted_at`. Efeito: a transação que apagou ainda enxerga a linha até terminar; as outras, não.
 - Regra de RLS de alteração exige `deleted_at is null`: o backend apaga, mas não restaura.
 - Consulta comum não devolve linha com `deleted_at` preenchido. Índice único considera só as linhas não apagadas, quando fizer sentido.
 - `audit_logs` e `security_events` só recebem inclusões (sem `updated_at` nem `deleted_at`) e nunca guardam segredo.
 - Movimento conciliado é estornado. Sair da conta encerra a linha de `device_sessions` (`revoked_at`), e linha encerrada não reabre.
 
-**Acesso ao ambiente (card #5):**
+**Companhias e papéis (D36, card #79):**
 
-- Quem decide é um lugar só: `private.ambientes_liberados()`, que devolve os ambientes que a pessoa pode usar agora. Exige, ao mesmo tempo, perfil ativo, vínculo ativo, ambiente ativo, nenhum deles apagado, e sessão aprovada (`private.sessao_aprovada()`: linha aberta e dentro da validade em `device_sessions`, do mesmo usuário e sessão do token, com dispositivo verificado e não revogado). Não repita essas condições em outra regra.
-- Em `tabelas.ts`, use `ambienteLiberado(t.workspaceId)` e, para o que só admin e proprietário fazem, `ambienteAdministrado(t.workspaceId)`. O formato `= any (array(select ...))` faz a função rodar uma vez por consulta e usa o índice; não troque por `in (select ...)`.
+- Pessoa -> várias companhias (`companies`) -> vários ambientes (`workspaces.company_id`). O papel fica só em `company_members.role`: `administrador` ou `membro`. Não existe mais proprietário nem papel no ambiente.
+- Administrador alcança todos os ambientes da companhia, sem linha em `workspace_members`. Membro alcança só os ambientes em que tem linha ativa ali e enquanto for membro ativo da companhia.
+- `workspaces.owner_id` e `workspace_members.role` ficaram só como histórico: não leia nem grave. Quem criou o ambiente está em `created_by`.
+- Administrador ativa e desativa só o ambiente que criou. `inativado_por` e `inativado_pelo_master` são preenchidos pelo gatilho `situacao_do_ambiente`; reativar o que o Master desativou é recusado com `ambiente_inativado_pelo_master` (42501).
+- Master não aparece em nenhuma função de acesso: ser Master não libera dado de ninguém. O gatilho `conferir_entrada_do_master` recusa (`master_sem_convite`, 42501) que ele se coloque em companhia alheia, com qualquer papel, sem convite de um administrador dela.
+- Regra de tabela de companhia usa `companhiaLiberada(t.companyId)` ou `companhiaAdministrada(t.companyId)`. Em tabela do ambiente, só `ambienteLiberado` e `ambienteAdministrado`: liberar pela companhia mostraria os dados de um ambiente inativo.
+
+**Acesso ao ambiente (cards #5 e #79):**
+
+- Quem decide é um lugar só: `private.ambientes_liberados()`, que devolve os ambientes que a pessoa pode usar agora. Exige, ao mesmo tempo, perfil ativo, vínculo ativo com a companhia, companhia ativa, ambiente ativo, nenhum deles apagado, e sessão aprovada (`private.sessao_aprovada()`: linha aberta e dentro da validade em `device_sessions`, do mesmo usuário e sessão do token, com dispositivo verificado e não revogado). Não repita essas condições em outra regra.
+- Em `tabelas.ts`, use `ambienteLiberado(t.workspaceId)` e, para o que só o administrador da companhia faz, `ambienteAdministrado(t.workspaceId)`. O formato `= any (array(select ...))` faz a função rodar uma vez por consulta e usa o índice; não troque por `in (select ...)`.
 - Sem sessão aprovada, a pessoa só lê o próprio perfil. `comoUsuario` usa essa leitura para recusar conta inativa em toda chamada (403 `conta_inativa`); o app deve encerrar a sessão ao receber esse código.
-- O RLS é a segunda barreira: a rota confere o vínculo antes e filtra por `workspace_id`.
+- O RLS é a segunda barreira: a rota confere o papel e o acesso antes e filtra por `workspace_id`.
 
 **Tabela nova do ambiente** (receita; quem confere é `supabase/tests/padrao_das_tabelas_do_ambiente.test.sql`):
 
@@ -107,7 +117,7 @@ pgPolicy('backend_altera_tabela', {
 }),
 ```
 
-- Pessoa citada em tabela do ambiente (ex.: titular) aponta para `workspace_members (workspace_id, user_id)`, não para `profiles`.
+- Pessoa citada em tabela do ambiente (ex.: titular) aponta para `workspace_members (workspace_id, user_id)`, não para `profiles`. Administrador não precisa dessa linha para acessar; se for citado, precisa ter uma.
 - `workspace_id` entra na lista do gatilho `auditar`, para a auditoria poder ser separada por ambiente. O backend não recebe permissão de alterar `workspace_id`.
 - Além disso, o teste do card prova com dados que outro ambiente não lê, não cria e não altera.
 

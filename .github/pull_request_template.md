@@ -23,5 +23,5 @@
 - [ ] Nenhum `DELETE`; colunas de autoria e exclusão lógica e auditoria em toda tabela nova (D35)
 - [ ] Compatível com o frontend atual: nenhuma rota, campo, parâmetro ou retorno removido ou renomeado
 - [ ] Testes passam (`npm test` e, com banco, `npm run db:test`)
-- [ ] Decisões D01-D35 preservadas (ou divergência registrada para decisão)
+- [ ] Decisões D01-D37 preservadas (ou divergência registrada para decisão)
 - [ ] Arquivo do card criado em `docs/changelog/` (ex.: `etapa-01-card-14.md`), sem editar o `docs/CHANGELOG.md`
