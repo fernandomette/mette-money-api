@@ -4,7 +4,7 @@
 // O teste tests/integracao/tabelas.test.ts compara este arquivo com o banco. O que o Drizzle não
 // descreve (gatilhos, permissões, funções e chave conferida no fim da transação) fica nas migrations.
 //
-// Os motivos de cada regra estão comentados nas migrations dos cards #2, #3, #4 e #74.
+// Os motivos de cada regra estão comentados nas migrations dos cards #2, #3, #4, #74 e #5.
 
 import { sql } from 'drizzle-orm';
 import {
@@ -72,6 +72,31 @@ const chavesDosAutores = (
   );
 
 // ---------------------------------------------------------------------------
+// Card #5: condições das regras de RLS
+//
+// Quem decide são as funções de `private`, criadas na migration `acesso_aos_ambientes`. O
+// `= any (array(select ...))` faz o PostgreSQL chamá-las uma vez por consulta, e não uma por linha, e
+// ainda usar o índice que começa pelo ambiente.
+// ---------------------------------------------------------------------------
+
+/** Ambiente que a pessoa pode usar agora: perfil, vínculo, ambiente, sessão e dispositivo em ordem. */
+const ambienteLiberado = (ambiente: AnyPgColumn) =>
+  sql.raw(`${ambiente.name} = any (array(select private.ambientes_liberados()))`);
+
+/** O mesmo, só para quem é admin ou proprietário daquele ambiente. */
+const ambienteAdministrado = (ambiente: AnyPgColumn) =>
+  sql.raw(
+    `${ambiente.name} = any (array(select private.ambientes_liberados(array['admin', 'proprietario'])))`,
+  );
+
+/**
+ * Linha apagada some das consultas. A exceção é a que esta mesma transação acabou de apagar: sem ela,
+ * o PostgreSQL recusa (42501) o próprio `UPDATE` que preenche `deleted_at`. O gatilho
+ * `registrar_autoria` grava `now()`, que é o início da transação, então só ela enxerga a linha.
+ */
+const naoApagada = sql`(deleted_at is null or deleted_at = now())`;
+
+// ---------------------------------------------------------------------------
 // Card #2: identidade
 // ---------------------------------------------------------------------------
 
@@ -92,7 +117,8 @@ export const profiles = pgTable(
     }).onDelete('restrict'),
     check('profiles_nome_check', sql`btrim(nome) <> '' and char_length(nome) <= 120`),
     check('profiles_status_check', sql`status in ('ativo', 'inativo')`),
-    // Mínimo do card #73. As regras entre ambientes são o card #5.
+    // A leitura não exige perfil ativo nem sessão aprovada: `comoUsuario` precisa dela para descobrir
+    // que a conta está inativa e recusar, e o cadastro, para o fluxo de aprovar o dispositivo.
     pgPolicy('backend_le_o_proprio_perfil', {
       for: 'select',
       to: appBackend,
@@ -101,8 +127,8 @@ export const profiles = pgTable(
     pgPolicy('backend_altera_o_proprio_perfil_ativo', {
       for: 'update',
       to: appBackend,
-      using: sql`auth_user_id = (select auth.uid()) and status = 'ativo' and deleted_at is null`,
-      withCheck: sql`auth_user_id = (select auth.uid()) and status = 'ativo' and deleted_at is null`,
+      using: sql`auth_user_id = (select auth.uid()) and (select private.sessao_aprovada())`,
+      withCheck: sql`auth_user_id = (select auth.uid()) and (select private.sessao_aprovada())`,
     }),
   ],
 ).enableRLS();
@@ -161,6 +187,11 @@ export const workspaces = pgTable(
       sql`timezone ~ '^[A-Za-z_]+(/[A-Za-z_-]+)+$' and (timestamptz '2000-01-01 00:00:00+00' at time zone timezone) is not null`,
     ),
     check('workspaces_status_check', sql`status in ('ativo', 'inativo')`),
+    pgPolicy('backend_le_os_ambientes', {
+      for: 'select',
+      to: appBackend,
+      using: sql`${ambienteLiberado(t.id)} and ${naoApagada}`,
+    }),
   ],
 ).enableRLS();
 
@@ -195,6 +226,18 @@ export const workspaceMembers = pgTable(
     uniqueIndex('workspace_members_um_proprietario_idx')
       .on(t.workspaceId)
       .where(sql`role = 'proprietario'`),
+    pgPolicy('backend_le_os_vinculos', {
+      for: 'select',
+      to: appBackend,
+      using: sql`${ambienteLiberado(t.workspaceId)} and ${naoApagada}`,
+    }),
+    // Pausar ou remover alguém. O vínculo do proprietário só muda por transferência de posse.
+    pgPolicy('backend_administra_os_vinculos', {
+      for: 'update',
+      to: appBackend,
+      using: sql`${ambienteAdministrado(t.workspaceId)} and role <> 'proprietario' and deleted_at is null`,
+      withCheck: sql`${ambienteAdministrado(t.workspaceId)} and role <> 'proprietario'`,
+    }),
   ],
 ).enableRLS();
 
@@ -222,6 +265,8 @@ export const workspaceInvitations = privado
         columns: [t.workspaceId],
         foreignColumns: [workspaces.id],
       }).onDelete('restrict'),
+      // Padrão de toda tabela do ambiente: alvo das chaves compostas de outras tabelas.
+      unique('workspace_invitations_workspace_id_id_key').on(t.workspaceId, t.id),
       check('workspace_invitations_email_check', emailNormalizado),
       check('workspace_invitations_role_check', sql`role in ('membro', 'admin')`),
       check('workspace_invitations_token_hash_check', sql`octet_length(token_hash) = 32`),

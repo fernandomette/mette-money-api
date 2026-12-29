@@ -125,16 +125,17 @@ select set_eq(
   array['workspaces.nome'],
   'nenhuma coluna de segredo ou dado pessoal é permitida, só o nome do ambiente'
 );
+-- As que o `app_backend` executa estão listadas em app_backend.test.sql.
 select is_empty(
   $$
     select p.oid::regprocedure from pg_proc p
     where p.pronamespace = 'private'::regnamespace
       and (not coalesce(p.proconfig, '{}') @> array['search_path=""']
         or exists (
-          select from unnest(array['public', 'anon', 'authenticated', 'service_role', 'app_backend']) as papel
+          select from unnest(array['public', 'anon', 'authenticated', 'service_role']) as papel
           where has_function_privilege(papel, p.oid, 'execute')))
   $$,
-  'toda função de private tem search_path fixo e ninguém a executa direto'
+  'toda função de private tem search_path fixo e nenhum papel da API a executa'
 );
 
 -- 3. Autoria. Usuários fictícios; o rollback do fim apaga tudo.

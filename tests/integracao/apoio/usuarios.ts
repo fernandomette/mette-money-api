@@ -21,6 +21,9 @@ export const clienteDoApp = () => criarCliente(inject('chavePublica'));
 /** Cliente do backend: ignora RLS. Só para preparar e limpar os testes, nunca para verificar acesso. */
 const clienteDoBackend = () => criarCliente(inject('chaveSecreta'));
 
+/** Arquivos como administrador. Só para criar e apagar a pasta que o teste tenta invadir. */
+export const clienteDeArquivos = () => clienteDoBackend().storage;
+
 /** Cria um usuário fictício já confirmado. Não usa cadastro público, que a especificação proíbe. */
 export async function criarUsuarioFicticio(): Promise<UsuarioFicticio> {
   const email = `teste-${randomUUID()}@exemplo.test`;

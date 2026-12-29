@@ -6,7 +6,8 @@ import { criarServidor } from '../../scripts/servidor-local.ts';
 import { comoUsuario } from '../../src/banco/como-usuario.ts';
 import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
 import { profiles, userPrivileges } from '../../src/banco/tabelas.ts';
-import { conectarAoBanco } from './apoio/banco';
+import type { Identidade } from '../../src/autenticacao.ts';
+import { conectarAoBanco, sessaoAprovada } from './apoio/banco';
 import {
   clienteDoApp,
   criarUsuarioFicticio,
@@ -24,11 +25,9 @@ describe('backend com Drizzle e app_backend', () => {
   let ana: UsuarioFicticio;
   let bruno: UsuarioFicticio;
 
-  const como = (usuario: UsuarioFicticio) => ({
-    usuarioId: usuario.id,
-    sessaoId: randomUUID(),
-    requestId: randomUUID(),
-  });
+  /** Sessões aprovadas: sem elas, ninguém altera nada. */
+  const sessoes = new Map<string, Identidade>();
+  const como = (usuario: UsuarioFicticio) => sessoes.get(usuario.id)!;
   const nomeNoBanco = async (usuario: UsuarioFicticio) =>
     (await admin`select nome from public.profiles where auth_user_id = ${usuario.id}`)[0].nome;
 
@@ -39,6 +38,7 @@ describe('backend com Drizzle e app_backend', () => {
     bruno = await criarUsuarioFicticio();
     await admin`insert into public.profiles (auth_user_id, nome)
                 values (${ana.id}, 'Ana Fictícia'), (${bruno.id}, 'Bruno Fictício')`;
+    for (const { id } of [ana, bruno]) sessoes.set(id, await sessaoAprovada(admin, id));
   });
 
   afterAll(async () => {
@@ -85,15 +85,13 @@ describe('backend com Drizzle e app_backend', () => {
       expect(await nomeNoBanco(bruno)).toBe('Bruno Fictício');
     });
 
-    it('usuário inativo não altera o próprio perfil', async () => {
+    it('conta inativa é recusada antes de qualquer operação', async () => {
       await admin`update public.profiles set status = 'inativo' where auth_user_id = ${bruno.id}`;
       try {
-        const alteradas = await comoUsuario(
-          como(bruno),
-          (tx) => tx.update(profiles).set({ nome: 'Outro' }).returning(),
-          banco,
-        );
-        expect(alteradas).toEqual([]);
+        let executou = false;
+        const pedido = comoUsuario(como(bruno), async () => (executou = true), banco);
+        await expect(pedido).rejects.toMatchObject({ status: 403, codigo: 'conta_inativa' });
+        expect(executou).toBe(false);
       } finally {
         await admin`update public.profiles set status = 'ativo' where auth_user_id = ${bruno.id}`;
       }
@@ -102,6 +100,7 @@ describe('backend com Drizzle e app_backend', () => {
     it('perfil apagado não é lido nem alterado', async () => {
       const caio = await criarUsuarioFicticio();
       await admin`insert into public.profiles (auth_user_id, nome) values (${caio.id}, 'Caio Fictício')`;
+      sessoes.set(caio.id, await sessaoAprovada(admin, caio.id));
       const lerEAlterar = () =>
         comoUsuario(
           como(caio),
@@ -137,7 +136,8 @@ describe('backend com Drizzle e app_backend', () => {
       const falha = comoUsuario(
         como(ana),
         async (tx) => {
-          await tx.update(profiles).set({ nome: 'Pela Metade' });
+          const alteradas = await tx.update(profiles).set({ nome: 'Pela Metade' }).returning();
+          expect(alteradas).toHaveLength(1);
           throw new Error('falha no meio');
         },
         banco,
@@ -229,6 +229,20 @@ describe('backend com Drizzle e app_backend', () => {
       expect(await resposta.json()).toEqual({
         usuario: { id: bruno.id, perfil: { nome: 'Bruno Fictício', status: 'ativo' } },
       });
+    });
+
+    it('quem é inativado com o app aberto é barrado na chamada seguinte', async () => {
+      const { token } = await login(bruno);
+      expect((await chamar(token)).status).toBe(200);
+
+      await admin`update public.profiles set status = 'inativo' where auth_user_id = ${bruno.id}`;
+      try {
+        const resposta = await chamar(token);
+        expect(resposta.status).toBe(403);
+        expect(await resposta.json()).toMatchObject({ erro: { codigo: 'conta_inativa' } });
+      } finally {
+        await admin`update public.profiles set status = 'ativo' where auth_user_id = ${bruno.id}`;
+      }
     });
 
     it('recusa mandar o id de outra pessoa', async () => {

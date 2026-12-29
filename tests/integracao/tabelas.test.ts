@@ -21,13 +21,20 @@ describe('tabelas em TypeScript e no banco', () => {
 
     const vazio = generateDrizzleJson({});
     const comandos = await generateMigration(vazio, generateDrizzleJson(tabelas, vazio.id));
-    // O mínimo do Supabase Auth que as tabelas usam.
+    // As regras de RLS chamam funções que só existem nas migrations: aqui basta o nome e o tipo delas.
     await temporario.unsafe(`
       create schema auth;
       create table auth.users (id uuid primary key);
       create function auth.uid() returns uuid language sql as 'select null::uuid';
     `);
-    await temporario.unsafe(comandos.join('\n'));
+    const primeiraRegra = comandos.findIndex((comando) => comando.startsWith('CREATE POLICY'));
+    await temporario.unsafe(comandos.slice(0, primeiraRegra).join('\n'));
+    await temporario.unsafe(`
+      create function private.sessao_aprovada() returns boolean language sql as 'select false';
+      create function private.ambientes_liberados(papeis text[] default '{}') returns setof uuid
+        language sql as 'select null::uuid';
+    `);
+    await temporario.unsafe(comandos.slice(primeiraRegra).join('\n'));
   });
 
   afterAll(async () => {
