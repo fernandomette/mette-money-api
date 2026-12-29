@@ -2,10 +2,10 @@
 // `npm run db:generate -- --name <nome>` e revise o SQL gerado antes de aplicar.
 //
 // O teste tests/integracao/tabelas.test.ts compara este arquivo com o banco. O que o Drizzle não
-// descreve (permissões e chave conferida no fim da transação) fica nas migrations.
+// descreve (permissões) fica nas migrations.
 //
 // Aqui só há estrutura (D38): permissão, filtro, autoria e auditoria ficam em `repositorio.ts`. Os
-// motivos de cada restrição estão comentados nas migrations dos cards #2, #3, #4 e #74.
+// motivos de cada restrição estão comentados nas migrations dos cards #2, #3, #4, #74 e #79.
 
 import { sql } from 'drizzle-orm';
 import {
@@ -112,6 +112,58 @@ export const userPrivileges = privado
   );
 
 // ---------------------------------------------------------------------------
+// Card #79: companhias (D36)
+// ---------------------------------------------------------------------------
+
+/** Agrupa ambientes e pessoas. Uma nunca enxerga outra. É inativada, nunca apagada de verdade. */
+export const companies = pgTable(
+  'companies',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    nome: text().notNull(),
+    status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
+    ...controle,
+  },
+  (t) => [
+    ...chavesDosAutores('companies', t),
+    check('companies_nome_check', sql`btrim(nome) <> '' and char_length(nome) <= 120`),
+    check('companies_status_check', sql`status in ('ativo', 'inativo')`),
+  ],
+);
+
+/**
+ * Quem participa da companhia. É aqui, e só aqui, que fica o papel da pessoa. Pode não sobrar nenhum
+ * administrador.
+ */
+export const companyMembers = pgTable(
+  'company_members',
+  {
+    companyId: uuid('company_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    role: text({ enum: ['administrador', 'membro'] }).notNull().default('membro'),
+    status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
+    ...controle,
+  },
+  (t) => [
+    ...chavesDosAutores('company_members', t),
+    primaryKey({ name: 'company_members_pkey', columns: [t.companyId, t.userId] }),
+    foreignKey({
+      name: 'company_members_company_id_fkey',
+      columns: [t.companyId],
+      foreignColumns: [companies.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'company_members_user_id_fkey',
+      columns: [t.userId],
+      foreignColumns: [profiles.authUserId],
+    }).onDelete('restrict'),
+    check('company_members_role_check', sql`role in ('administrador', 'membro')`),
+    check('company_members_status_check', sql`status in ('ativo', 'inativo')`),
+    index('company_members_user_id_idx').on(t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
 // Card #3: ambientes, membros e convites
 // ---------------------------------------------------------------------------
 
@@ -119,20 +171,32 @@ export const workspaces = pgTable(
   'workspaces',
   {
     id: uuid().primaryKey().defaultRandom(),
+    companyId: uuid('company_id').notNull(),
     nome: text().notNull(),
     tipo: text({ enum: ['familiar'] }).notNull().default('familiar'),
-    ownerId: uuid('owner_id').notNull(),
-    // Com owner_id, aponta para o vínculo de proprietário em `workspace_members`. Essa chave,
-    // `workspaces_owner_e_proprietario`, só é conferida no fim da transação, o que o Drizzle não
-    // descreve: ela existe apenas na migration.
-    ownerRole: text('owner_role').notNull().generatedAlwaysAs(sql`'proprietario'`),
+    /** @deprecated Sem uso desde o card #79: quem criou está em `createdBy`. Só histórico. */
+    ownerId: uuid('owner_id'),
     baseCurrency: text('base_currency', { enum: ['BRL', 'USD', 'EUR'] }).notNull().default('BRL'),
     timezone: text().notNull().default('America/Sao_Paulo'),
     status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
+    /** Se não for quem criou o ambiente, só o Master reativa. Vazio, com o ambiente inativo: idem. */
+    inativadoPor: uuid('inativado_por'),
     ...controle,
   },
   (t) => [
     ...chavesDosAutores('workspaces', t),
+    foreignKey({
+      name: 'workspaces_inativado_por_fkey',
+      columns: [t.inativadoPor],
+      foreignColumns: [profiles.authUserId],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'workspaces_company_id_fkey',
+      columns: [t.companyId],
+      foreignColumns: [companies.id],
+    }).onDelete('restrict'),
+    index('workspaces_company_id_idx').on(t.companyId),
+    check('ativo_sem_inativacao', sql`status = 'inativo' or inativado_por is null`),
     foreignKey({
       name: 'workspaces_owner_id_fkey',
       columns: [t.ownerId],
@@ -149,11 +213,13 @@ export const workspaces = pgTable(
   ],
 );
 
+/** Ambientes liberados para cada membro da companhia. Administrador não precisa de linha aqui. */
 export const workspaceMembers = pgTable(
   'workspace_members',
   {
     workspaceId: uuid('workspace_id').notNull(),
     userId: uuid('user_id').notNull(),
+    /** @deprecated Sem uso desde o card #79: o papel está em `companyMembers`. Só histórico. */
     role: text({ enum: ['membro', 'admin', 'proprietario'] }).notNull().default('membro'),
     status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
     ...controle,
@@ -161,7 +227,6 @@ export const workspaceMembers = pgTable(
   (t) => [
     ...chavesDosAutores('workspace_members', t),
     primaryKey({ name: 'workspace_members_pkey', columns: [t.workspaceId, t.userId] }),
-    unique('workspace_members_workspace_id_user_id_role_key').on(t.workspaceId, t.userId, t.role),
     foreignKey({
       name: 'workspace_members_workspace_id_fkey',
       columns: [t.workspaceId],
@@ -174,12 +239,7 @@ export const workspaceMembers = pgTable(
     }).onDelete('restrict'),
     check('workspace_members_role_check', sql`role in ('membro', 'admin', 'proprietario')`),
     check('workspace_members_status_check', sql`status in ('ativo', 'inativo')`),
-    check('proprietario_sempre_ativo', sql`role <> 'proprietario' or status = 'ativo'`),
-    check('proprietario_nunca_apagado', sql`role <> 'proprietario' or deleted_at is null`),
     index('workspace_members_user_id_idx').on(t.userId),
-    uniqueIndex('workspace_members_um_proprietario_idx')
-      .on(t.workspaceId)
-      .where(sql`role = 'proprietario'`),
   ],
 );
 

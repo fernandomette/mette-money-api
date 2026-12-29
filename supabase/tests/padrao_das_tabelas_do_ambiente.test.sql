@@ -7,7 +7,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local client_min_messages = warning;
 
-select plan(11);
+select plan(10);
 
 -- A coluna que diz de qual ambiente é a linha: `workspace_id` ou, na própria `workspaces`, o `id`.
 create temp view tabelas as
@@ -85,10 +85,9 @@ create function pg_temp.id(sufixo text) returns uuid language sql immutable as $
 $$;
 insert into auth.users (id, email) values (pg_temp.id('a'), 'ana@exemplo.test'), (pg_temp.id('b'), 'bruno@exemplo.test');
 insert into public.profiles (auth_user_id, nome) values (pg_temp.id('a'), 'Ana Fictícia'), (pg_temp.id('b'), 'Bruno Fictício');
-insert into public.workspaces (id, nome, owner_id) values
-  (pg_temp.id('1'), 'Casa Fictícia', pg_temp.id('a')), (pg_temp.id('2'), 'Sítio Fictício', pg_temp.id('b'));
-insert into public.workspace_members (workspace_id, user_id, role) values
-  (pg_temp.id('1'), pg_temp.id('a'), 'proprietario'), (pg_temp.id('2'), pg_temp.id('b'), 'proprietario');
+insert into public.companies (id, nome) values (pg_temp.id('f1'), 'Família Fictícia'), (pg_temp.id('f2'), 'Outra Fictícia');
+insert into public.workspaces (id, nome, company_id) values
+  (pg_temp.id('1'), 'Casa Fictícia', pg_temp.id('f1')), (pg_temp.id('2'), 'Sítio Fictício', pg_temp.id('f2'));
 insert into public.conta_exemplo (id, workspace_id) values (pg_temp.id('c1'), pg_temp.id('1')), (pg_temp.id('c2'), pg_temp.id('2'));
 
 select lives_ok(
@@ -102,11 +101,7 @@ from (values
   ('nem passa a usar depois', $$ update public.lancamento_exemplo set conta_id = pg_temp.id('c2') $$),
   ('nem muda de ambiente levando a conta', $$ update public.lancamento_exemplo set workspace_id = pg_temp.id('2') $$),
   ('conta com lançamento não muda de ambiente',
-    $$ update public.conta_exemplo set workspace_id = pg_temp.id('2') where id = pg_temp.id('c1') $$),
-  -- O mesmo, com as tabelas que já existem.
-  ('proprietário de um ambiente precisa ser membro dele, não de outro',
-    $$ update public.workspaces set owner_id = pg_temp.id('b') where id = pg_temp.id('1');
-       set constraints all immediate $$)
+    $$ update public.conta_exemplo set workspace_id = pg_temp.id('2') where id = pg_temp.id('c1') $$)
 ) as t(caso, comando);
 
 select throws_ok(

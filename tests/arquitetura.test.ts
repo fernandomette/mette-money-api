@@ -77,8 +77,24 @@ describe('regras de cada tabela', () => {
     }
   });
 
+  it('toda tabela com company_id é filtrada pela companhia e audita de qual ela é', () => {
+    const daCompanhia = nomes.filter((nome) => 'companyId' in colunasDe(nome));
+    expect(daCompanhia).toEqual(['companyMembers', 'workspaces']);
+
+    for (const nome of daCompanhia) {
+      expect(REGRAS[nome].companhia, nome).toBe('companyId');
+      expect(REGRAS[nome].auditar, nome).toContain('companyId');
+    }
+  });
+
+  // Aberta pela companhia, a tabela mostraria os dados de um ambiente inativo.
+  it('tabela do ambiente não é alcançada pela companhia', () => {
+    const doAmbiente = nomes.filter((nome) => 'workspaceId' in colunasDe(nome));
+    expect(doAmbiente.filter((nome) => REGRAS[nome].companhia)).toEqual([]);
+  });
+
   // Exceção nova só entra aqui de propósito, à vista de quem revisa.
-  it('nenhuma coluna de segredo ou dado pessoal é auditada, só o nome do ambiente', () => {
+  it('nenhuma coluna de segredo ou dado pessoal é auditada, só o nome da companhia e do ambiente', () => {
     const suspeitas = nomes.flatMap((nome) =>
       REGRAS[nome].auditar
         .map((parte) => `${getTableName(tabelas[nome] as PgTable)}.${colunasDe(nome)[parte].name}`)
@@ -87,6 +103,6 @@ describe('regras de cada tabela', () => {
         ),
     );
 
-    expect(suspeitas).toEqual(['workspaces.nome']);
+    expect(suspeitas).toEqual(['companies.nome', 'workspaces.nome']);
   });
 });

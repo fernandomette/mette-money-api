@@ -37,21 +37,36 @@ export async function criarPessoa(sql: postgres.Sql, nome = 'Pessoa Fictícia'):
   return { ...(await sessaoAprovada(sql, id)), emailConfirmado: email };
 }
 
-/** Ambiente novo, com quem é proprietário e os outros membros. */
+/** Companhia nova, com as pessoas e o papel de cada uma. */
+export async function criarCompanhia(
+  sql: postgres.Sql,
+  pessoas: [Identidade, 'administrador' | 'membro'][],
+  criador = pessoas[0][0],
+) {
+  const id = randomUUID();
+  await sql`insert into public.companies (id, nome, created_by)
+            values (${id}, 'Família Fictícia', ${criador.usuarioId})`;
+  for (const [pessoa, papel] of pessoas) {
+    await sql`insert into public.company_members (company_id, user_id, role)
+              values (${id}, ${pessoa.usuarioId}, ${papel})`;
+  }
+  return id;
+}
+
+/** Ambiente novo na companhia, liberado para estes membros. */
 export async function criarAmbiente(
   sql: postgres.Sql,
-  dono: Identidade,
-  membros: [Identidade, 'membro' | 'admin'][] = [],
+  companhiaId: string,
+  criador: Identidade | null,
+  membros: Identidade[] = [],
   nome = 'Casa Fictícia',
 ) {
   const id = randomUUID();
-  await sql.begin(async (tx) => {
-    await tx`insert into public.workspaces (id, nome, owner_id) values (${id}, ${nome}, ${dono.usuarioId})`;
-    for (const [pessoa, papel] of [[dono, 'proprietario'] as const, ...membros]) {
-      await tx`insert into public.workspace_members (workspace_id, user_id, role)
-               values (${id}, ${pessoa.usuarioId}, ${papel})`;
-    }
-  });
+  await sql`insert into public.workspaces (id, nome, company_id, created_by)
+            values (${id}, ${nome}, ${companhiaId}, ${criador?.usuarioId ?? null})`;
+  for (const { usuarioId } of membros) {
+    await sql`insert into public.workspace_members (workspace_id, user_id) values (${id}, ${usuarioId})`;
+  }
   return id;
 }
 

@@ -6,8 +6,8 @@ import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
 import { comoUsuario, noAmbiente, type Repositorio } from '../../src/banco/repositorio.ts';
 import { validar } from '../../src/http/erros.ts';
 import { rota } from '../../src/http/rota.ts';
-import { mudarStatusDoMembro, removerMembro } from '../../src/regras/membros.ts';
-import { aprovarSessao, conectarAoBanco, criarAmbiente, criarPessoa } from './apoio/banco';
+import { mudarStatusDaPessoa, retirarPessoa } from '../../src/regras/membros.ts';
+import { aprovarSessao, conectarAoBanco, criarAmbiente, criarCompanhia, criarPessoa } from './apoio/banco';
 import { clienteDeArquivos, clienteDoApp, criarUsuarioFicticio, entrarComo } from './apoio/usuarios';
 
 const PERMISSAO_NEGADA = '42501';
@@ -16,9 +16,11 @@ const SCHEMA_NAO_EXPOSTO = 'PGRST106';
 type Cliente = ReturnType<typeof clienteDoApp>;
 
 // T01: a Ana, com login verdadeiro e sessão aprovada, tenta alcançar o ambiente do Bruno.
-// Casa é da Ana e Sítio, do Bruno. Caio é membro dos dois; Davi, admin da Casa; Mia, Master global sem
-// vínculo; Fábio foi removido da Casa.
+// Casa é da companhia da Ana e do Davi; Sítio, da companhia do Bruno. Caio é membro das duas, com os dois
+// ambientes liberados; Mia, Master sem vínculo; Fábio foi retirado da companhia da Ana.
 describe('isolamento entre ambientes', () => {
+  let familia: string;
+  let outra: string;
   let casa: string;
   let sitio: string;
   let admin: ReturnType<typeof conectarAoBanco>;
@@ -44,10 +46,17 @@ describe('isolamento entre ambientes', () => {
     [bruno, caio, davi, mia, fabio] = await Promise.all(
       Array.from({ length: 5 }, () => criarPessoa(admin)),
     );
-    casa = await criarAmbiente(admin, ana, [[caio, 'membro'], [davi, 'admin'], [fabio, 'membro']]);
-    sitio = await criarAmbiente(admin, bruno, [[caio, 'membro']], 'Sítio Fictício');
+    familia = await criarCompanhia(admin, [
+      [ana, 'administrador'],
+      [davi, 'administrador'],
+      [caio, 'membro'],
+      [fabio, 'membro'],
+    ]);
+    outra = await criarCompanhia(admin, [[bruno, 'administrador'], [caio, 'membro']]);
+    casa = await criarAmbiente(admin, familia, ana, [caio, fabio]);
+    sitio = await criarAmbiente(admin, outra, bruno, [caio], 'Sítio Fictício');
     await admin`insert into private.user_privileges (auth_user_id, is_admin) values (${mia.usuarioId}, true)`;
-    await admin`update public.workspace_members set deleted_at = now() where user_id = ${fabio.usuarioId}`;
+    await admin`update public.company_members set deleted_at = now() where user_id = ${fabio.usuarioId}`;
   });
 
   afterAll(async () => {
@@ -107,7 +116,7 @@ describe('isolamento entre ambientes', () => {
     it('trocar o workspace_id pelo de Bruno responde como se ele não existisse', async () => {
       expect(await pedirAmbiente(casa)).toEqual({
         status: 200,
-        corpo: { ambientes: [{ nome: 'Casa Fictícia' }], vinculos: 3 },
+        corpo: { ambientes: [{ nome: 'Casa Fictícia' }], vinculos: 2 },
       });
       const doBruno = await pedirAmbiente(sitio);
       expect(doBruno).toMatchObject({ status: 404, corpo: { erro: { codigo: 'ambiente_nao_encontrado' } } });
@@ -143,6 +152,10 @@ describe('isolamento entre ambientes', () => {
     it.each([
       ['vínculo inativo bloqueia só aquele ambiente', 'public.workspace_members', 'status', `'inativo'`, ['sitio']],
       ['vínculo apagado bloqueia só aquele ambiente', 'public.workspace_members', 'deleted_at', 'now()', ['sitio']],
+      ['vínculo inativo com a companhia bloqueia só aquela', 'public.company_members', 'status', `'inativo'`, ['sitio']],
+      ['vínculo apagado com a companhia bloqueia só aquela', 'public.company_members', 'deleted_at', 'now()', ['sitio']],
+      ['companhia inativa bloqueia', 'public.companies', 'status', `'inativo'`, ['sitio']],
+      ['companhia apagada bloqueia', 'public.companies', 'deleted_at', 'now()', ['sitio']],
       ['ambiente inativo bloqueia', 'public.workspaces', 'status', `'inativo'`, ['sitio']],
       ['ambiente apagado bloqueia', 'public.workspaces', 'deleted_at', 'now()', ['sitio']],
       ['perfil inativo bloqueia tudo', 'public.profiles', 'status', `'inativo'`, []],
@@ -155,6 +168,8 @@ describe('isolamento entre ambientes', () => {
       const onde: Record<string, [string, string]> = {
         'public.workspace_members': [`user_id = '${caio.usuarioId}' and workspace_id = $1`, casa],
         'public.workspaces': ['id = $1', casa],
+        'public.companies': ['id = $1', familia],
+        'public.company_members': [`user_id = '${caio.usuarioId}' and company_id = $1`, familia],
         'public.profiles': ['auth_user_id = $1', caio.usuarioId],
         'private.device_sessions': ['session_id = $1', caio.sessaoId],
         'private.user_devices': ['user_id = $1', caio.usuarioId],
@@ -164,8 +179,9 @@ describe('isolamento entre ambientes', () => {
       try {
         expect(await abre(caio)).toEqual(sobram);
         if (coluna !== 'status' || tabela !== 'public.profiles') expect(await meus(caio)).toEqual(sobram);
-        // Os outros membros só perdem o acesso se o próprio ambiente parou.
-        expect(await abre(ana)).toEqual(tabela === 'public.workspaces' ? [] : ['casa']);
+        // As outras pessoas só perdem o acesso se o próprio ambiente ou a companhia parou.
+        const parouTudo = ['public.workspaces', 'public.companies'].includes(tabela);
+        expect(await abre(ana)).toEqual(parouTudo ? [] : ['casa']);
       } finally {
         await desfazer();
       }
@@ -213,57 +229,48 @@ describe('isolamento entre ambientes', () => {
       expect([...(await linhas(sitio))]).toEqual([...antes]);
     });
 
-    it('linha criada fica no ambiente aberto, mesmo se os valores pedirem outro', async () => {
+    it('linha criada fica no ambiente aberto, e pedir outro é recusado', async () => {
       const novo = await criarPessoa(admin);
-      await noAmbiente(
-        ana,
-        casa,
-        (r) => r.criar('workspaceMembers', { workspaceId: sitio, userId: novo.usuarioId }),
-        banco,
-      );
+      const criar = (valores: object) =>
+        noAmbiente(ana, casa, (r) => r.criar('workspaceMembers', valores as never), banco);
 
-      expect(await meus(novo)).toEqual(['casa']);
+      await expect(criar({ workspaceId: sitio, userId: novo.usuarioId })).rejects.toThrow('vêm do contexto');
+      expect(await criar({ userId: novo.usuarioId })).toEqual({ workspaceId: casa, userId: novo.usuarioId });
     });
   });
 
-  describe('administrar pessoas do ambiente', () => {
+  describe('administrar os membros do ambiente', () => {
     const pausar = (quem: Identidade, ambiente: string, alvo: Identidade) =>
-      noAmbiente(quem, ambiente, (r) => mudarStatusDoMembro(r, alvo.usuarioId, 'inativo'), banco);
+      noAmbiente(quem, ambiente, (r) => mudarStatusDaPessoa(r, 'workspaceMembers', alvo.usuarioId, 'inativo'), banco);
     const remover = (quem: Identidade, ambiente: string, alvo: Identidade) =>
-      noAmbiente(quem, ambiente, (r) => removerMembro(r, alvo.usuarioId), banco);
+      noAmbiente(quem, ambiente, (r) => retirarPessoa(r, 'workspaceMembers', alvo.usuarioId), banco);
 
     it('membro comum, Master sem vínculo e quem é de fora não mudam nada', async () => {
       const antes = [...(await linhas(casa)), ...(await linhas(sitio))];
 
       for (const acao of [pausar, remover]) {
-        await expect(acao(caio, casa, davi)).rejects.toMatchObject({ codigo: 'sem_permissao' });
+        await expect(acao(caio, casa, fabio)).rejects.toMatchObject({ codigo: 'sem_permissao' });
         await expect(acao(mia, casa, caio)).rejects.toMatchObject({ codigo: 'ambiente_nao_encontrado' });
         await expect(acao(ana, sitio, caio)).rejects.toMatchObject({ codigo: 'ambiente_nao_encontrado' });
         // Bruno existe, mas não na Casa.
-        await expect(acao(ana, casa, bruno)).rejects.toMatchObject({ codigo: 'membro_nao_encontrado' });
-        await expect(acao(davi, casa, ana)).rejects.toMatchObject({ codigo: 'membro_proprietario' });
-        await expect(acao(ana, casa, ana)).rejects.toMatchObject({ codigo: 'membro_proprietario' });
-        // Ninguém pausa nem remove a si mesmo.
-        await expect(acao(davi, casa, davi)).rejects.toMatchObject({ codigo: 'proprio_vinculo' });
-        const emMaiusculas = { ...davi, usuarioId: davi.usuarioId.toUpperCase() };
-        await expect(acao(davi, casa, emMaiusculas)).rejects.toMatchObject({ codigo: 'proprio_vinculo' });
-        // Quem já foi removido não é alterado nem volta.
-        await expect(acao(ana, casa, fabio)).rejects.toMatchObject({ codigo: 'membro_nao_encontrado' });
+        await expect(acao(ana, casa, bruno)).rejects.toMatchObject({ codigo: 'pessoa_nao_encontrada' });
       }
 
       expect([...(await linhas(casa)), ...(await linhas(sitio))]).toEqual(antes);
     });
 
-    it('admin pausa, reativa e remove um membro, só no próprio ambiente', async () => {
+    it('administrador tira e devolve o ambiente de um membro, só na própria companhia', async () => {
       const novo = await criarPessoa(admin);
-      for (const ambiente of [casa, sitio]) {
+      for (const [companhia, ambiente] of [[familia, casa], [outra, sitio]]) {
+        await admin`insert into public.company_members (company_id, user_id)
+                    values (${companhia}, ${novo.usuarioId})`;
         await admin`insert into public.workspace_members (workspace_id, user_id)
                     values (${ambiente}, ${novo.usuarioId})`;
       }
 
       await pausar(davi, casa, novo);
       expect(await abre(novo)).toEqual(['sitio']);
-      await noAmbiente(davi, casa, (r) => mudarStatusDoMembro(r, novo.usuarioId, 'ativo'), banco);
+      await noAmbiente(davi, casa, (r) => mudarStatusDaPessoa(r, 'workspaceMembers', novo.usuarioId, 'ativo'), banco);
       expect(await abre(novo)).toEqual(['casa', 'sitio']);
       await remover(davi, casa, novo);
       expect(await abre(novo)).toEqual(['sitio']);

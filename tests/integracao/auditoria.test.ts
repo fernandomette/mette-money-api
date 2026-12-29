@@ -3,8 +3,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Identidade } from '../../src/autenticacao.ts';
 import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
 import { comoUsuario, noAmbiente, type Repositorio } from '../../src/banco/repositorio.ts';
-import { auditLogs, securityEvents, workspaceMembers } from '../../src/banco/tabelas.ts';
-import { conectarAoBanco, criarAmbiente, criarPessoa, esperarTrava } from './apoio/banco';
+import { auditLogs, companyMembers, securityEvents, workspaceMembers } from '../../src/banco/tabelas.ts';
+import { conectarAoBanco, criarAmbiente, criarCompanhia, criarPessoa, esperarTrava } from './apoio/banco';
 
 const PERMISSAO_NEGADA = { cause: { code: '42501' } };
 
@@ -20,7 +20,8 @@ describe('autoria e auditoria pelo repositório', () => {
     admin = conectarAoBanco();
     banco = criarBanco(inject('backendUrl'), { max: 1 });
     [ana, bruno] = await Promise.all([criarPessoa(admin), criarPessoa(admin)]);
-    casa = await criarAmbiente(admin, ana, [[bruno, 'membro']]);
+    const familia = await criarCompanhia(admin, [[ana, 'administrador'], [bruno, 'membro']]);
+    casa = await criarAmbiente(admin, familia, ana, [bruno]);
   });
 
   afterAll(async () => {
@@ -78,7 +79,7 @@ describe('autoria e auditoria pelo repositório', () => {
     const gravar = <T>(operacao: (repositorio: Repositorio) => Promise<T>) =>
       noAmbiente(ana, casa, operacao, banco);
 
-    await gravar((r) => r.criar('workspaceMembers', { workspaceId: casa, ...filtro }));
+    await gravar((r) => r.criar('workspaceMembers', filtro));
     await gravar((r) => r.alterar('workspaceMembers', { status: 'inativo' }, filtro));
     // Gravar o mesmo valor também é um registro, sem campos.
     await gravar((r) => r.alterar('workspaceMembers', { status: 'inativo' }, filtro));
@@ -127,7 +128,6 @@ describe('autoria e auditoria pelo repositório', () => {
         casa,
         (r) =>
           r.criar('workspaceMembers', {
-            workspaceId: casa,
             userId: crypto.randomUUID(),
             createdBy: bruno.usuarioId,
           } as never),
@@ -147,7 +147,7 @@ describe('autoria e auditoria pelo repositório', () => {
     await tentar(banco.update(auditLogs).set({ actorId: null }).execute());
     await tentar(banco.delete(auditLogs).execute());
     await tentar(banco.delete(securityEvents).execute());
-    await tentar(banco.update(workspaceMembers).set({ role: 'admin' }).execute());
+    await tentar(banco.update(companyMembers).set({ role: 'administrador' }).execute());
   });
 
   it('operação desfeita não deixa mudança nem registro', async () => {
