@@ -64,6 +64,27 @@
       "when": 1798579947975,
       "tag": "20261229213227_regras_no_codigo",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798582034269,
+      "tag": "20261229220714_companhias",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798582036264,
+      "tag": "20261229220716_ambientes_em_companhias",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798582038413,
+      "tag": "20261229220718_papel_na_companhia",
+      "breakpoints": true
     }
   ]
 }

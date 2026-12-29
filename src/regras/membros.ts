@@ -1,36 +1,36 @@
 import type { Repositorio } from '../banco/repositorio.ts';
 import { ErroDaApi } from '../http/erros.ts';
 
-// Pausar e remover pessoas do ambiente aberto. Papel, ambiente e pessoa do vínculo não mudam por aqui.
+// Pausar e retirar pessoas. O mesmo vale nos dois casos, conforme o que estiver aberto:
+//
+// * companhia (`naCompanhia`): a pessoa perde todos os ambientes dela. Serve para administrador e membro.
+// * ambiente (`noAmbiente`): o membro perde só aquele ambiente.
+//
+// Papel e pessoa do vínculo não mudam por aqui.
 
-export async function mudarStatusDoMembro(
+type Vinculo = 'companyMembers' | 'workspaceMembers';
+
+export async function mudarStatusDaPessoa(
   repositorio: Repositorio,
+  vinculo: Vinculo,
   userId: string,
   status: 'ativo' | 'inativo',
 ) {
-  await exigirMembroAdministravel(repositorio, userId);
-  await repositorio.alterar('workspaceMembers', { status }, { userId });
+  await exigirPessoaAdministravel(repositorio, vinculo, userId);
+  await repositorio.alterar(vinculo, { status }, { userId });
 }
 
-export async function removerMembro(repositorio: Repositorio, userId: string) {
-  await exigirMembroAdministravel(repositorio, userId);
-  await repositorio.apagar('workspaceMembers', { userId });
+export async function retirarPessoa(repositorio: Repositorio, vinculo: Vinculo, userId: string) {
+  await exigirPessoaAdministravel(repositorio, vinculo, userId);
+  await repositorio.apagar(vinculo, { userId });
 }
 
-async function exigirMembroAdministravel(repositorio: Repositorio, userId: string) {
-  repositorio.exigirPapel('admin', 'proprietario');
-  const [membro] = await repositorio.ler(
-    'workspaceMembers',
-    ['userId', 'role'],
-    { userId },
-    { travar: true },
-  );
-  if (!membro) throw new ErroDaApi(404, 'membro_nao_encontrado', 'Pessoa não encontrada.');
-  // O vínculo do proprietário só muda por transferência de posse.
-  if (membro.role === 'proprietario') {
-    throw new ErroDaApi(409, 'membro_proprietario', 'O proprietário não pode ser pausado nem removido.');
-  }
-  if (membro.userId === repositorio.usuarioId) {
-    throw new ErroDaApi(409, 'proprio_vinculo', 'Você não pode pausar nem remover a si mesmo.');
+async function exigirPessoaAdministravel(repositorio: Repositorio, vinculo: Vinculo, userId: string) {
+  repositorio.exigirPapel('administrador');
+  const [pessoa] = await repositorio.ler(vinculo, ['userId'], { userId }, { travar: true });
+  if (!pessoa) throw new ErroDaApi(404, 'pessoa_nao_encontrada', 'Pessoa não encontrada.');
+  // Compara o id que veio do banco: o do pedido pode chegar em maiúsculas.
+  if (pessoa.userId === repositorio.usuarioId) {
+    throw new ErroDaApi(409, 'proprio_vinculo', 'Você não pode pausar nem retirar a si mesmo.');
   }
 }

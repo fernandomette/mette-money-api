@@ -1,11 +1,10 @@
--- Restrições de ambientes, vínculos e convites, coerência entre `owner_id` e o proprietário e acesso
--- negado às quatro tabelas. O aceite de convite (T05) é regra do backend: tests/integracao/convites.test.ts.
+-- Restrições de companhias, ambientes, vínculos e convites, e acesso negado às seis tabelas. O aceite de convite (T05) é regra do backend: tests/integracao/convites.test.ts.
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(38);
+select plan(42);
 
 -- Usuários fictícios. O rollback do fim apaga tudo. Caio não confirmou o e-mail; Dora está inativa.
 insert into auth.users (id, email, email_confirmed_at) values
@@ -19,17 +18,17 @@ insert into public.profiles (auth_user_id, nome, status) values
   ('00000000-0000-4000-8000-00000000000c', 'Caio Fictício', 'ativo'),
   ('00000000-0000-4000-8000-00000000000d', 'Dora Fictícia', 'inativo');
 
--- Ambiente 1 (ativo) e ambiente 2 (inativo), os dois da Ana.
-insert into public.workspaces (id, nome, owner_id, status) values
-  ('00000000-0000-4000-8000-000000000001', 'Casa Fictícia', '00000000-0000-4000-8000-00000000000a', 'ativo'),
-  ('00000000-0000-4000-8000-000000000002', 'Casa Antiga', '00000000-0000-4000-8000-00000000000a', 'inativo');
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a', 'proprietario'),
-  ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-00000000000a', 'proprietario');
+-- Uma companhia da Ana, com o ambiente 1 (ativo) e o ambiente 2 (inativo).
+insert into public.companies (id, nome) values ('00000000-0000-4000-8000-0000000000f1', 'Família Fictícia');
+insert into public.company_members (company_id, user_id, role) values
+  ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-00000000000a', 'administrador');
+insert into public.workspaces (id, nome, company_id, status) values
+  ('00000000-0000-4000-8000-000000000001', 'Casa Fictícia', '00000000-0000-4000-8000-0000000000f1', 'ativo'),
+  ('00000000-0000-4000-8000-000000000002', 'Casa Antiga', '00000000-0000-4000-8000-0000000000f1', 'inativo');
+insert into public.workspace_members (workspace_id, user_id) values
+  ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a');
 
 -- 1. Valores iniciais e regras das colunas
-select lives_ok('set constraints all immediate', 'ambiente com o seu proprietário é aceito');
-set constraints all deferred;
 select results_eq(
   $$ select tipo, base_currency, timezone from public.workspaces where id = '00000000-0000-4000-8000-000000000001' $$,
   $$ values ('familiar', 'BRL', 'America/Sao_Paulo') $$, 'ambiente novo é familiar, em reais e no fuso de São Paulo'
@@ -44,36 +43,21 @@ from (values
   ('ambiente: status desconhecido é recusado', '23514', $$ update public.workspaces set status = 'suspenso' $$),
   ('vínculo: papel desconhecido é recusado', '23514', $$ update public.workspace_members set role = 'visitante' $$),
   ('vínculo repetido no mesmo ambiente é recusado', '23505', $$ insert into public.workspace_members (workspace_id, user_id)
-     values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a') $$)
+     values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a') $$),
+  ('ambiente sem companhia é recusado', '23502', $$ insert into public.workspaces (nome) values ('Sem companhia') $$),
+  ('ambiente de companhia inexistente é recusado', '23503',
+    $$ insert into public.workspaces (nome, company_id) values ('Solto', gen_random_uuid()) $$),
+  ('ambiente ativo não diz quem inativou', '23514',
+    $$ update public.workspaces set inativado_por = '00000000-0000-4000-8000-00000000000a' where status = 'ativo' $$),
+  ('companhia: nome em branco é recusado', '23514', $$ update public.companies set nome = ' ' $$),
+  ('companhia: status desconhecido é recusado', '23514', $$ update public.companies set status = 'suspenso' $$),
+  ('vínculo com a companhia: papel antigo é recusado', '23514', $$ update public.company_members set role = 'proprietario' $$),
+  ('vínculo com a companhia: status desconhecido é recusado', '23514', $$ update public.company_members set status = 'suspenso' $$),
+  ('vínculo repetido na mesma companhia é recusado', '23505', $$ insert into public.company_members (company_id, user_id)
+     values ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-00000000000a') $$)
 ) as t(caso, codigo, comando);
 
--- 2. `owner_id` e o vínculo de proprietário nunca discordam (a chave é conferida no fim da transação)
-select throws_ok(comando || '; set constraints all immediate', codigo, null, caso)
-from (values
-  ('ambiente sem vínculo de proprietário é recusado', '23503', $$ insert into public.workspaces (nome, owner_id)
-     values ('Sem dono', '00000000-0000-4000-8000-00000000000a') $$),
-  ('owner_id não aponta para quem não é proprietário', '23503',
-    $$ update public.workspaces set owner_id = '00000000-0000-4000-8000-00000000000b' $$),
-  ('proprietário não é rebaixado sem transferir a posse', '23503', $$ update public.workspace_members set role = 'membro' $$),
-  ('proprietário não é apagado', '23514', $$ update public.workspace_members set deleted_at = now() $$),
-  ('proprietário não é inativado', '23514', $$ update public.workspace_members set status = 'inativo' $$),
-  ('ambiente não tem dois proprietários', '23505', $$ insert into public.workspace_members (workspace_id, user_id, role)
-     values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000b', 'proprietario') $$)
-) as t(caso, codigo, comando);
-select lives_ok(
-  $$
-    update public.workspace_members set role = 'admin' where workspace_id = '00000000-0000-4000-8000-000000000002';
-    insert into public.workspace_members (workspace_id, user_id, role)
-      values ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-00000000000b', 'proprietario');
-    update public.workspaces set owner_id = '00000000-0000-4000-8000-00000000000b'
-      where id = '00000000-0000-4000-8000-000000000002';
-    set constraints all immediate
-  $$,
-  'transferir a posse nas duas tabelas, na mesma transação, funciona'
-);
-set constraints all deferred;
-
--- 3. Regras do convite e da autorização de criação
+-- 2. Regras do convite e da autorização de criação
 -- Cria um convite com token conhecido, só para os testes.
 create function pg_temp.convidar(
   token text, email text, papel text default 'membro',
@@ -120,9 +104,9 @@ select lives_ok(
   'convite apagado não impede um novo para o mesmo e-mail'
 );
 
--- 4. Nenhum papel da API tem acesso às tabelas
+-- 3. Nenhum papel da API tem acesso às tabelas
 create temp table tabelas (nome text);
-insert into tabelas values ('public.workspaces'), ('public.workspace_members'),
+insert into tabelas values ('public.companies'), ('public.company_members'), ('public.workspaces'), ('public.workspace_members'),
   ('private.workspace_invitations'), ('private.workspace_creation_grants');
 
 select is_empty(
@@ -135,11 +119,13 @@ select is_empty(
     $$, nome),
   'nenhum papel da API tem permissão em ' || nome
 ) from tabelas;
--- Na prática, com a sessão da Ana, que é proprietária (42501 = permissão negada)
+-- Na prática, com a sessão da Ana, que é administradora (42501 = permissão negada)
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000000a","role":"authenticated"}';
 set local role authenticated;
 select throws_ok(comando, '42501', null, 'authenticated: ' || caso)
 from (values
+  ('não lê companhias', 'select * from public.companies'),
+  ('não muda o próprio papel na companhia', $$ update public.company_members set role = 'administrador' $$),
   ('não lê ambientes', 'select * from public.workspaces'),
   ('não lê vínculos', 'select * from public.workspace_members'),
   ('não muda o próprio papel', $$ update public.workspace_members set role = 'admin' $$),

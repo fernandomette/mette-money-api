@@ -7,8 +7,10 @@ import type { Identidade } from '../autenticacao.ts';
 import { lerConfiguracao } from '../config.ts';
 import { ErroDaApi } from '../http/erros.ts';
 import {
-  ambienteAtivo,
   ambientesLiberados,
+  companhiaDoAmbienteAtivo,
+  companhiasLiberadas,
+  ehMaster,
   type Papel,
   sessaoAprovada,
   situacaoDaConta,
@@ -38,7 +40,11 @@ const CONTROLE: string[] = [
   'deletedBy',
 ] satisfies Controle[];
 
-type ParaCriar<N extends NomeDaTabela> = Omit<(typeof tabelas)[N]['$inferInsert'], Controle>;
+/** Sem o ambiente e a companhia: eles vêm do que está aberto. */
+type ParaCriar<N extends NomeDaTabela> = Omit<
+  (typeof tabelas)[N]['$inferInsert'],
+  Controle | 'workspaceId' | 'companyId'
+>;
 /** Coluna de data também aceita `AGORA`. */
 type ParaAlterar<N extends NomeDaTabela> = {
   [C in Exclude<keyof Linha<N>, Controle>]?: Linha<N>[C] | (Date extends Linha<N>[C] ? SQL : never);
@@ -46,7 +52,9 @@ type ParaAlterar<N extends NomeDaTabela> = {
 /** Só igualdade. `null` procura a coluna vazia. */
 type Filtro<N extends NomeDaTabela> = Partial<Linha<N>>;
 
-interface Ambiente {
+/** O que está aberto: um ambiente ou uma companhia inteira. Sem isto, só o que é da própria pessoa. */
+interface Contexto {
+  tipo: 'ambiente' | 'companhia';
   id: string;
   papel?: Papel;
 }
@@ -55,13 +63,13 @@ export class Repositorio {
   readonly #tx: Transacao;
   readonly #quem: Identidade;
   readonly #podeGravar: boolean;
-  readonly #ambiente: Ambiente | undefined;
+  readonly #contexto: Contexto | undefined;
 
-  constructor(tx: Transacao, quem: Identidade, podeGravar: boolean, ambiente?: Ambiente) {
+  constructor(tx: Transacao, quem: Identidade, podeGravar: boolean, contexto?: Contexto) {
     this.#tx = tx;
     this.#quem = quem;
     this.#podeGravar = podeGravar;
-    this.#ambiente = ambiente;
+    this.#contexto = contexto;
   }
 
   /** Quem está agindo, segundo o login conferido. */
@@ -69,21 +77,30 @@ export class Repositorio {
     return this.#quem.usuarioId;
   }
 
-  /** Recusa quem não tem um destes papéis no ambiente aberto. */
-  exigirPapel(...papeis: Papel[]) {
-    if (!this.#ambiente?.papel || !papeis.includes(this.#ambiente.papel)) {
-      throw new ErroDaApi(403, 'sem_permissao', 'Você não tem permissão para fazer isso.');
-    }
+  /** Ser Master não dá acesso a nada: serve para recusar o que ele não pode fazer. */
+  souMaster() {
+    return ehMaster(this.#tx, this.#quem);
   }
 
-  /** Lista "meus ambientes". Vazia enquanto o aparelho não for aprovado. */
+  /** Recusa quem não tem um destes papéis na companhia do que está aberto. */
+  exigirPapel(...papeis: Papel[]) {
+    if (!this.#contexto?.papel || !papeis.includes(this.#contexto.papel)) throw semPermissao();
+  }
+
+  /** Lista "minhas companhias", com o papel em cada uma. Vazia enquanto o aparelho não for aprovado. */
+  async minhasCompanhias() {
+    if (!(await sessaoAprovada(this.#tx, this.#quem))) return [];
+    return companhiasLiberadas(this.#tx, this.#quem);
+  }
+
+  /** Lista "meus ambientes", de todas as companhias. Vazia enquanto o aparelho não for aprovado. */
   async meusAmbientes() {
     if (!(await sessaoAprovada(this.#tx, this.#quem))) return [];
     return ambientesLiberados(this.#tx, this.#quem);
   }
 
   /**
-   * Linhas não apagadas do ambiente aberto ou, fora dele, da própria pessoa. `travar` segura as linhas
+   * Linhas não apagadas do ambiente ou da companhia que está aberta ou, sem isso, da própria pessoa. `travar` segura as linhas
    * até o fim da transação: use antes de decidir com base no que leu.
    */
   async ler<N extends NomeDaTabela, C extends Coluna<N>>(
@@ -99,31 +116,40 @@ export class Repositorio {
     return (await (travar ? consulta.for('update') : consulta)) as Pick<Linha<N>, C>[];
   }
 
-  /** Cria uma linha no ambiente aberto. O ambiente vem do contexto, nunca dos valores. */
-  async criar<N extends NomeDaTabela>(nome: N, valores: ParaCriar<N>) {
+  /**
+   * Cria uma linha no ambiente ou na companhia que está aberta, e devolve a chave dela. A quem a linha
+   * pertence vem do contexto, nunca dos valores.
+   */
+  async criar<N extends NomeDaTabela>(nome: N, valores: ParaCriar<N>): Promise<Partial<Linha<N>>> {
     this.#exigirGravacao();
     recusarControle(valores);
-    const { ambiente, chave, auditar } = REGRAS[nome];
-    if (!this.#ambiente || !ambiente) {
-      throw new Error(`${nome}: só se cria linha dentro de um ambiente.`);
+    const { chave, auditar, ambiente, companhia } = REGRAS[nome];
+    const dono = this.#contexto && REGRAS[nome][this.#contexto.tipo];
+    if (!this.#contexto || !dono) {
+      throw new Error(`${nome}: só se cria linha dentro de um ambiente ou companhia.`);
+    }
+    if ([ambiente, companhia].some((parte) => parte && parte in valores)) {
+      throw new Error(`${nome}: o ambiente e a companhia vêm do contexto.`);
     }
     const [criada] = await this.#tx
       .insert(tabela(nome))
       .values({
         ...valores,
-        [ambiente]: this.#ambiente.id,
+        [dono]: this.#contexto.id,
         createdBy: this.#quem.usuarioId,
         updatedBy: this.#quem.usuarioId,
       })
       .returning(escolher(nome, [...chave, ...auditar]));
     await this.#registrar(nome, 'criar', criada);
+    return Object.fromEntries(chave.map((parte) => [parte, criada[parte]])) as Partial<Linha<N>>;
   }
 
-  /** Altera as linhas alcançadas pelo filtro e devolve quantas foram. A chave e o ambiente não mudam. */
+  /** Altera as linhas alcançadas pelo filtro e devolve quantas foram. A chave, o ambiente e a companhia não mudam. */
   async alterar<N extends NomeDaTabela>(nome: N, valores: ParaAlterar<N>, filtro: Filtro<N>) {
     recusarControle(valores);
-    const { chave, ambiente } = REGRAS[nome];
-    const fixa = Object.keys(valores).find((parte) => parte === ambiente || chave.some((c) => c === parte));
+    const { chave, ambiente, companhia } = REGRAS[nome];
+    const fixas: (string | undefined)[] = [...chave, ambiente, companhia];
+    const fixa = Object.keys(valores).find((parte) => fixas.includes(parte));
     if (fixa) throw new Error(`${nome}: ${fixa} não muda depois de criada.`);
     return this.#gravar(nome, 'alterar', valores, filtro);
   }
@@ -135,17 +161,23 @@ export class Repositorio {
   }
 
   /**
-   * Abre o ambiente de um convite que esta pessoa acabou de aceitar, para criar o vínculo dela. Quem
-   * confere o convite é o banco, e não quem chamou: `undefined` se ele não for dela, não estiver aceito
-   * ou se o ambiente não estiver ativo.
+   * Abre o ambiente e a companhia de um convite que esta pessoa acabou de aceitar, para criar os vínculos
+   * dela. O convite é conferido aqui, no banco: `undefined` se ele não for dela, não estiver aceito ou se
+   * o ambiente ou a companhia não estiverem ativos.
    */
   async abrirPeloConvite(conviteId: string) {
     const [convite] = await this.ler('workspaceInvitations', ['workspaceId'], {
       id: conviteId,
       status: 'aceito',
     });
-    if (!convite || !(await ambienteAtivo(this.#tx, convite.workspaceId))) return undefined;
-    return new Repositorio(this.#tx, this.#quem, this.#podeGravar, { id: convite.workspaceId });
+    const companhiaId = convite && (await companhiaDoAmbienteAtivo(this.#tx, convite.workspaceId));
+    if (!companhiaId) return undefined;
+    const abrir = (tipo: Contexto['tipo'], id: string) =>
+      new Repositorio(this.#tx, this.#quem, this.#podeGravar, { tipo, id });
+    return {
+      ambiente: abrir('ambiente', convite.workspaceId),
+      companhia: abrir('companhia', companhiaId),
+    };
   }
 
   #exigirGravacao() {
@@ -154,10 +186,13 @@ export class Repositorio {
 
   /** O filtro pedido, mais o que esta pessoa alcança, menos o que foi apagado. */
   #alcance<N extends NomeDaTabela>(nome: N, filtro: Filtro<N>): SQL {
-    const { ambiente, pessoa } = REGRAS[nome];
     let alcance: object | undefined;
-    if (this.#ambiente) alcance = ambiente && { [ambiente]: this.#ambiente.id };
-    else alcance = pessoa?.(this.#quem);
+    if (this.#contexto) {
+      const dono = REGRAS[nome][this.#contexto.tipo];
+      alcance = dono && { [dono]: this.#contexto.id };
+    } else {
+      alcance = REGRAS[nome].pessoa?.(this.#quem);
+    }
     if (!alcance) throw new Error(`${nome} não pode ser alcançada deste contexto.`);
     return and(
       ...igualdades(nome, alcance),
@@ -256,11 +291,14 @@ function recusarControle(valores: object) {
   if (proibida) throw new Error(`${proibida} é preenchida pelo repositório.`);
 }
 
+const semPermissao = () =>
+  new ErroDaApi(403, 'sem_permissao', 'Você não tem permissão para fazer isso.');
+
 const sessaoNaoAprovada = () =>
   new ErroDaApi(403, 'sessao_nao_aprovada', 'Confirme este aparelho para continuar.');
 
 // ---------------------------------------------------------------------------
-// Entradas: as rotas começam por uma destas duas
+// Entradas: as rotas começam por uma destas três
 // ---------------------------------------------------------------------------
 
 let banco: Banco | undefined;
@@ -307,12 +345,39 @@ export function noAmbiente<T>(
   conexao?: Banco,
 ): Promise<T> {
   return (conexao ?? bancoDoBackend()).transaction(async (tx) => {
-    await recusarContaInativa(tx, quem);
-    if (!(await sessaoAprovada(tx, quem))) throw sessaoNaoAprovada();
+    await exigirAcesso(tx, quem);
     const [ambiente] = await ambientesLiberados(tx, quem, ambienteId);
     if (!ambiente) throw new ErroDaApi(404, 'ambiente_nao_encontrado', 'Ambiente não encontrado.');
-    return operacao(new Repositorio(tx, quem, true, ambiente));
+    return operacao(new Repositorio(tx, quem, true, { ...ambiente, tipo: 'ambiente' }));
   });
+}
+
+/**
+ * Abre a transação dentro de uma companhia, só para quem é administrador dela: alcança todos os ambientes,
+ * inclusive os inativos, e todas as pessoas, mas nenhum dado financeiro, que é sempre do ambiente. O
+ * membro usa `minhasCompanhias` e `meusAmbientes`. Companhia de outra pessoa responde igual a uma que não
+ * existe.
+ */
+export function naCompanhia<T>(
+  quem: Identidade,
+  companhiaId: string,
+  operacao: (repositorio: Repositorio) => Promise<T>,
+  conexao?: Banco,
+): Promise<T> {
+  return (conexao ?? bancoDoBackend()).transaction(async (tx) => {
+    await exigirAcesso(tx, quem);
+    const [companhia] = await companhiasLiberadas(tx, quem, companhiaId);
+    if (!companhia) {
+      throw new ErroDaApi(404, 'companhia_nao_encontrada', 'Companhia não encontrada.');
+    }
+    if (companhia.papel !== 'administrador') throw semPermissao();
+    return operacao(new Repositorio(tx, quem, true, { ...companhia, tipo: 'companhia' }));
+  });
+}
+
+async function exigirAcesso(tx: Transacao, quem: Identidade) {
+  await recusarContaInativa(tx, quem);
+  if (!(await sessaoAprovada(tx, quem))) throw sessaoNaoAprovada();
 }
 
 async function recusarContaInativa(tx: Transacao, quem: Identidade) {

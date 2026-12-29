@@ -51,7 +51,7 @@ create temp view exclusao_de_verdade as
   where contype = 'f' and conrelid in (select oid from tabelas)
     and (confdeltype not in ('a', 'r') or confupdtype not in ('a', 'r'));
 
-select ok((select count(*) >= 11 from tabelas), 'a conferência encontrou as tabelas do projeto');
+select ok((select count(*) >= 13 from tabelas), 'a conferência encontrou as tabelas do projeto');
 select is_empty('select * from regras_no_banco', 'nenhum gatilho, função, view ou regra de RLS no banco');
 select is_empty('select * from sem_colunas', 'toda tabela tem as datas e os autores');
 select is_empty('select * from exclusao_de_verdade', 'ninguém além do dono do banco apaga linhas, nem em cascata');

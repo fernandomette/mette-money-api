@@ -19,7 +19,9 @@ interface Regra<N extends NomeDaTabela> {
   auditar: Coluna<N>[];
   /** Coluna que diz de qual ambiente é a linha. Sem ela, a tabela não é alcançada por um ambiente. */
   ambiente?: Coluna<N>;
-  /** O que faz a linha ser da pessoa. Sem isto, a tabela não é alcançada fora de um ambiente. */
+  /** O mesmo para a companhia, que só o administrador dela abre. */
+  companhia?: Coluna<N>;
+  /** O que faz a linha ser da pessoa. Sem isto, só por um ambiente ou companhia. */
   pessoa?: (quem: Identidade) => Partial<Linha<N>>;
 }
 
@@ -31,10 +33,17 @@ export const REGRAS: { [N in NomeDaTabela]: Regra<N> } = {
   },
   // `is_admin` só muda por acesso administrativo ao banco: nenhuma rota chega aqui.
   userPrivileges: { chave: ['authUserId'], auditar: ['isAdmin'] },
+  companies: { chave: ['id'], auditar: ['nome', 'status'], companhia: 'id' },
+  companyMembers: {
+    chave: ['companyId', 'userId'],
+    auditar: ['companyId', 'userId', 'role', 'status'],
+    companhia: 'companyId',
+  },
   workspaces: {
     chave: ['id'],
-    auditar: ['nome', 'tipo', 'ownerId', 'baseCurrency', 'timezone', 'status'],
+    auditar: ['companyId', 'nome', 'tipo', 'ownerId', 'baseCurrency', 'timezone', 'status', 'inativadoPor'],
     ambiente: 'id',
+    companhia: 'companyId',
   },
   workspaceMembers: {
     chave: ['workspaceId', 'userId'],
