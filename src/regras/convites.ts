@@ -54,15 +54,17 @@ export async function aceitarConvite(repositorio: Repositorio, token: string) {
 
 /**
  * O convite só vale enquanto quem convidou for administrador ativo da companhia. É também o que impede o
- * Master de entrar sozinho na companhia de outra pessoa (D36).
+ * Master de entrar sozinho na companhia de outra pessoa (D36). A trava faz o aceite esperar uma retirada
+ * que já começou, em vez de passar antes dela terminar.
  */
 async function convidadoPorAdministrador(companhia: Repositorio, convidadoPor: string | null) {
   if (!convidadoPor) return false;
-  const administradores = await companhia.ler('companyMembers', ['userId'], {
-    userId: convidadoPor,
-    role: 'administrador',
-    status: 'ativo',
-  });
+  const administradores = await companhia.ler(
+    'companyMembers',
+    ['userId'],
+    { userId: convidadoPor, role: 'administrador', status: 'ativo' },
+    { travar: true },
+  );
   return administradores.length > 0;
 }
 

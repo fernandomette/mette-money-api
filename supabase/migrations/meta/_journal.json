@@ -68,29 +68,22 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1798582034269,
-      "tag": "20261229220714_companhias",
+      "when": 1798585286237,
+      "tag": "20261229230126_retira_papel_do_dono",
       "breakpoints": true
     },
     {
       "idx": 10,
       "version": "7",
-      "when": 1798582036264,
-      "tag": "20261229220716_ambientes_em_companhias",
+      "when": 1798585288263,
+      "tag": "20261229230128_companhias",
       "breakpoints": true
     },
     {
       "idx": 11,
       "version": "7",
-      "when": 1798582038413,
-      "tag": "20261229220718_papel_na_companhia",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1798584099243,
-      "tag": "20261229224139_permissoes_das_companhias",
+      "when": 1798585290261,
+      "tag": "20261229230130_permissoes_das_companhias",
       "breakpoints": true
     }
   ]

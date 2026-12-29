@@ -254,4 +254,25 @@ describe('aceitar convite', () => {
       convite: 'aceito',
     });
   });
+
+  it('aceite espera a retirada de quem convidou e então é recusado', async () => {
+    const convidadora = await criarPessoa(admin);
+    const { pessoa, companhiaId, ambienteId, token } = await convidar('admin', convidadora);
+    await admin`insert into public.company_members (company_id, user_id, role)
+                values (${companhiaId}, ${convidadora.usuarioId}, 'administrador')`;
+
+    let aceite: Promise<string> | undefined;
+    await admin.begin(async (tx) => {
+      await tx`update public.company_members set deleted_at = now()
+               where company_id = ${companhiaId} and user_id = ${convidadora.usuarioId}`;
+      aceite = aceitar(pessoa, token).then(
+        () => 'aceito',
+        (erro: { codigo: string }) => erro.codigo,
+      );
+      await esperarTrava(admin, 'company_members');
+    });
+
+    expect(await aceite).toBe('convite_invalido');
+    expect((await situacao(ambienteId)).convite).toBe('pendente');
+  });
 });

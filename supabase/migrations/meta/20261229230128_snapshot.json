@@ -1,6 +1,6 @@
 {
-  "id": "ddd70c07-1cf9-4a70-9620-342523067229",
-  "prevId": "a75e9b05-0473-448e-ba91-3b083485d588",
+  "id": "b49fd7a3-7175-4707-9725-e484f8827ffc",
+  "prevId": "30327053-dc7d-4499-a8e2-e06acb95f2fb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -101,9 +101,9 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         },
         "audit_logs_actor_id_created_at_idx": {
           "name": "audit_logs_actor_id_created_at_idx",
@@ -122,24 +122,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "audit_logs_actor_id_fkey": {
           "name": "audit_logs_actor_id_fkey",
           "tableFrom": "audit_logs",
+          "tableTo": "profiles",
           "columnsFrom": [
             "actor_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -221,41 +221,41 @@
         "companies_created_by_fkey": {
           "name": "companies_created_by_fkey",
           "tableFrom": "companies",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "companies_updated_by_fkey": {
           "name": "companies_updated_by_fkey",
           "tableFrom": "companies",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "companies_deleted_by_fkey": {
           "name": "companies_deleted_by_fkey",
           "tableFrom": "companies",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -354,76 +354,76 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "company_members_created_by_fkey": {
           "name": "company_members_created_by_fkey",
           "tableFrom": "company_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "company_members_updated_by_fkey": {
           "name": "company_members_updated_by_fkey",
           "tableFrom": "company_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "company_members_deleted_by_fkey": {
           "name": "company_members_deleted_by_fkey",
           "tableFrom": "company_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "company_members_company_id_fkey": {
           "name": "company_members_company_id_fkey",
           "tableFrom": "company_members",
+          "tableTo": "companies",
           "columnsFrom": [
             "company_id"
           ],
-          "tableTo": "companies",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "company_members_user_id_fkey": {
           "name": "company_members_user_id_fkey",
           "tableFrom": "company_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -542,10 +542,10 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "revoked_at is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         },
         "device_sessions_user_id_device_id_idx": {
           "name": "device_sessions_user_id_device_id_idx",
@@ -564,66 +564,66 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "device_sessions_created_by_fkey": {
           "name": "device_sessions_created_by_fkey",
           "tableFrom": "device_sessions",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "device_sessions_updated_by_fkey": {
           "name": "device_sessions_updated_by_fkey",
           "tableFrom": "device_sessions",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "device_sessions_deleted_by_fkey": {
           "name": "device_sessions_deleted_by_fkey",
           "tableFrom": "device_sessions",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "sessao_do_dono_do_dispositivo": {
           "name": "sessao_do_dono_do_dispositivo",
           "tableFrom": "device_sessions",
+          "tableTo": "user_devices",
+          "schemaTo": "private",
           "columnsFrom": [
             "device_id",
             "user_id"
           ],
-          "tableTo": "user_devices",
-          "schemaTo": "private",
           "columnsTo": [
             "id",
             "user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -708,55 +708,55 @@
         "profiles_created_by_fkey": {
           "name": "profiles_created_by_fkey",
           "tableFrom": "profiles",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "profiles_updated_by_fkey": {
           "name": "profiles_updated_by_fkey",
           "tableFrom": "profiles",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "profiles_deleted_by_fkey": {
           "name": "profiles_deleted_by_fkey",
           "tableFrom": "profiles",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "profiles_auth_user_id_fkey": {
           "name": "profiles_auth_user_id_fkey",
           "tableFrom": "profiles",
+          "tableTo": "users",
+          "schemaTo": "auth",
           "columnsFrom": [
             "auth_user_id"
           ],
-          "tableTo": "users",
-          "schemaTo": "auth",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -873,63 +873,63 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "security_challenges_created_by_fkey": {
           "name": "security_challenges_created_by_fkey",
           "tableFrom": "security_challenges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "security_challenges_updated_by_fkey": {
           "name": "security_challenges_updated_by_fkey",
           "tableFrom": "security_challenges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "security_challenges_deleted_by_fkey": {
           "name": "security_challenges_deleted_by_fkey",
           "tableFrom": "security_challenges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "security_challenges_user_id_fkey": {
           "name": "security_challenges_user_id_fkey",
           "tableFrom": "security_challenges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1016,24 +1016,24 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "security_events_actor_id_fkey": {
           "name": "security_events_actor_id_fkey",
           "tableFrom": "security_events",
+          "tableTo": "profiles",
           "columnsFrom": [
             "actor_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1155,81 +1155,81 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "user_devices_created_by_fkey": {
           "name": "user_devices_created_by_fkey",
           "tableFrom": "user_devices",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "user_devices_updated_by_fkey": {
           "name": "user_devices_updated_by_fkey",
           "tableFrom": "user_devices",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "user_devices_deleted_by_fkey": {
           "name": "user_devices_deleted_by_fkey",
           "tableFrom": "user_devices",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "user_devices_user_id_fkey": {
           "name": "user_devices_user_id_fkey",
           "tableFrom": "user_devices",
+          "tableTo": "profiles",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "user_devices_credential_hash_key": {
           "name": "user_devices_credential_hash_key",
+          "nullsNotDistinct": false,
           "columns": [
             "credential_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "user_devices_id_user_id_key": {
           "name": "user_devices_id_user_id_key",
+          "nullsNotDistinct": false,
           "columns": [
             "id",
             "user_id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1318,54 +1318,54 @@
         "user_privileges_created_by_fkey": {
           "name": "user_privileges_created_by_fkey",
           "tableFrom": "user_privileges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "user_privileges_updated_by_fkey": {
           "name": "user_privileges_updated_by_fkey",
           "tableFrom": "user_privileges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "user_privileges_deleted_by_fkey": {
           "name": "user_privileges_deleted_by_fkey",
           "tableFrom": "user_privileges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "user_privileges_auth_user_id_fkey": {
           "name": "user_privileges_auth_user_id_fkey",
           "tableFrom": "user_privileges",
+          "tableTo": "profiles",
           "columnsFrom": [
             "auth_user_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1466,64 +1466,64 @@
         "workspace_creation_grants_created_by_fkey": {
           "name": "workspace_creation_grants_created_by_fkey",
           "tableFrom": "workspace_creation_grants",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_creation_grants_updated_by_fkey": {
           "name": "workspace_creation_grants_updated_by_fkey",
           "tableFrom": "workspace_creation_grants",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_creation_grants_deleted_by_fkey": {
           "name": "workspace_creation_grants_deleted_by_fkey",
           "tableFrom": "workspace_creation_grants",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_creation_grants_user_id_fkey": {
           "name": "workspace_creation_grants_user_id_fkey",
           "tableFrom": "workspace_creation_grants",
+          "tableTo": "profiles",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workspace_creation_grants_token_hash_key": {
           "name": "workspace_creation_grants_token_hash_key",
+          "nullsNotDistinct": false,
           "columns": [
             "token_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1658,82 +1658,82 @@
             }
           ],
           "isUnique": true,
-          "with": {},
-          "method": "btree",
           "where": "status = 'pendente' and deleted_at is null",
-          "concurrently": false
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
         "workspace_invitations_created_by_fkey": {
           "name": "workspace_invitations_created_by_fkey",
           "tableFrom": "workspace_invitations",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_invitations_updated_by_fkey": {
           "name": "workspace_invitations_updated_by_fkey",
           "tableFrom": "workspace_invitations",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_invitations_deleted_by_fkey": {
           "name": "workspace_invitations_deleted_by_fkey",
           "tableFrom": "workspace_invitations",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_invitations_workspace_id_fkey": {
           "name": "workspace_invitations_workspace_id_fkey",
           "tableFrom": "workspace_invitations",
+          "tableTo": "workspaces",
           "columnsFrom": [
             "workspace_id"
           ],
-          "tableTo": "workspaces",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "workspace_invitations_token_hash_key": {
           "name": "workspace_invitations_token_hash_key",
+          "nullsNotDistinct": false,
           "columns": [
             "token_hash"
-          ],
-          "nullsNotDistinct": false
+          ]
         },
         "workspace_invitations_workspace_id_id_key": {
           "name": "workspace_invitations_workspace_id_id_key",
+          "nullsNotDistinct": false,
           "columns": [
             "workspace_id",
             "id"
-          ],
-          "nullsNotDistinct": false
+          ]
         }
       },
       "policies": {},
@@ -1842,76 +1842,76 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workspace_members_created_by_fkey": {
           "name": "workspace_members_created_by_fkey",
           "tableFrom": "workspace_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_members_updated_by_fkey": {
           "name": "workspace_members_updated_by_fkey",
           "tableFrom": "workspace_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_members_deleted_by_fkey": {
           "name": "workspace_members_deleted_by_fkey",
           "tableFrom": "workspace_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_members_workspace_id_fkey": {
           "name": "workspace_members_workspace_id_fkey",
           "tableFrom": "workspace_members",
+          "tableTo": "workspaces",
           "columnsFrom": [
             "workspace_id"
           ],
-          "tableTo": "workspaces",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspace_members_user_id_fkey": {
           "name": "workspace_members_user_id_fkey",
           "tableFrom": "workspace_members",
+          "tableTo": "profiles",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2051,89 +2051,89 @@
             }
           ],
           "isUnique": false,
-          "with": {},
+          "concurrently": false,
           "method": "btree",
-          "concurrently": false
+          "with": {}
         }
       },
       "foreignKeys": {
         "workspaces_created_by_fkey": {
           "name": "workspaces_created_by_fkey",
           "tableFrom": "workspaces",
+          "tableTo": "profiles",
           "columnsFrom": [
             "created_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspaces_updated_by_fkey": {
           "name": "workspaces_updated_by_fkey",
           "tableFrom": "workspaces",
+          "tableTo": "profiles",
           "columnsFrom": [
             "updated_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspaces_deleted_by_fkey": {
           "name": "workspaces_deleted_by_fkey",
           "tableFrom": "workspaces",
+          "tableTo": "profiles",
           "columnsFrom": [
             "deleted_by"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspaces_inativado_por_fkey": {
           "name": "workspaces_inativado_por_fkey",
           "tableFrom": "workspaces",
+          "tableTo": "profiles",
           "columnsFrom": [
             "inativado_por"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspaces_company_id_fkey": {
           "name": "workspaces_company_id_fkey",
           "tableFrom": "workspaces",
+          "tableTo": "companies",
           "columnsFrom": [
             "company_id"
           ],
-          "tableTo": "companies",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         },
         "workspaces_owner_id_fkey": {
           "name": "workspaces_owner_id_fkey",
           "tableFrom": "workspaces",
+          "tableTo": "profiles",
           "columnsFrom": [
             "owner_id"
           ],
-          "tableTo": "profiles",
           "columnsTo": [
             "auth_user_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
+          "onDelete": "restrict",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2172,10 +2172,10 @@
   "schemas": {
     "private": "private"
   },
-  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},
