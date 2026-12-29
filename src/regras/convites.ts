@@ -27,7 +27,7 @@ export async function aceitarConvite(repositorio: Repositorio, token: string) {
   if (!aberto) throw conviteInvalido();
   const { ambiente, companhia } = aberto;
   const userId = perfil.authUserId;
-  await exigirConviteDeAdministradorParaOMaster(companhia, convite.createdBy);
+  if (!(await convidadoPorAdministrador(companhia, convite.createdBy))) throw conviteInvalido();
 
   const papel = convite.role === 'admin' ? 'administrador' : 'membro';
   const [atual] = await companhia.ler('companyMembers', ['role', 'status'], { userId }, { travar: true });
@@ -53,24 +53,17 @@ export async function aceitarConvite(repositorio: Repositorio, token: string) {
 }
 
 /**
- * O Master não entra sozinho na companhia de outra pessoa, com nenhum papel, porque membro também vê
- * dados financeiros (D36): o convite precisa ter vindo de quem é administrador dela agora.
+ * O convite só vale enquanto quem convidou for administrador ativo da companhia. É também o que impede o
+ * Master de entrar sozinho na companhia de outra pessoa (D36).
  */
-async function exigirConviteDeAdministradorParaOMaster(
-  companhia: Repositorio,
-  convidadoPor: string | null,
-) {
-  if (!(await companhia.souMaster())) return;
-  const administradores = convidadoPor
-    ? await companhia.ler('companyMembers', ['userId'], {
-        userId: convidadoPor,
-        role: 'administrador',
-        status: 'ativo',
-      })
-    : [];
-  if (administradores.length === 0) {
-    throw new ErroDaApi(403, 'master_sem_convite', 'Só um administrador da companhia pode convidar você.');
-  }
+async function convidadoPorAdministrador(companhia: Repositorio, convidadoPor: string | null) {
+  if (!convidadoPor) return false;
+  const administradores = await companhia.ler('companyMembers', ['userId'], {
+    userId: convidadoPor,
+    role: 'administrador',
+    status: 'ativo',
+  });
+  return administradores.length > 0;
 }
 
 /** Um erro só para todos os motivos: não revela se o token existe nem de quem é. */

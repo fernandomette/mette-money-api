@@ -10,7 +10,6 @@ import {
   ambientesLiberados,
   companhiaDoAmbienteAtivo,
   companhiasLiberadas,
-  ehMaster,
   type Papel,
   sessaoAprovada,
   situacaoDaConta,
@@ -75,11 +74,6 @@ export class Repositorio {
   /** Quem está agindo, segundo o login conferido. */
   get usuarioId() {
     return this.#quem.usuarioId;
-  }
-
-  /** Ser Master não dá acesso a nada: serve para recusar o que ele não pode fazer. */
-  souMaster() {
-    return ehMaster(this.#tx, this.#quem);
   }
 
   /** Recusa quem não tem um destes papéis na companhia do que está aberto. */

@@ -176,37 +176,46 @@ describe('aceitar convite', () => {
     }
   });
 
-  // T35: membro também vê dados financeiros, então vale para os dois papéis.
-  describe('quando quem aceita é o Master', () => {
-    const tornarMaster = ({ usuarioId }: Identidade) =>
-      admin`insert into private.user_privileges (auth_user_id, is_admin) values (${usuarioId}, true)`;
+  // T35: vale para os dois papéis, porque membro também vê dados financeiros.
+  describe.each(['pessoa comum', 'Master'])('convite aceito por %s', (tipo) => {
+    const preparar = async (papel: 'membro' | 'admin') => {
+      const convite = await convidar(papel);
+      if (tipo === 'Master') {
+        await admin`insert into private.user_privileges (auth_user_id, is_admin)
+                    values (${convite.pessoa.usuarioId}, true)`;
+      }
+      return convite;
+    };
 
-    it.each(['membro', 'admin'] as const)('convidado por uma administradora, entra como %s', async (papel) => {
-      const { pessoa, ambienteId, token } = await convidar(papel);
-      await tornarMaster(pessoa);
+    it.each(['membro', 'admin'] as const)('de uma administradora, entra como %s', async (papel) => {
+      const { pessoa, ambienteId, token } = await preparar(papel);
 
       expect(await aceitar(pessoa, token)).toBe(ambienteId);
     });
 
-    it('convite dele mesmo, de um membro, de quem saiu ou sem autor não serve', async () => {
-      const ninguem = { ...ana, usuarioId: null as unknown as string };
+    it.each([
+      ['de quem foi retirado', { role: 'administrador', status: 'ativo', apagado: true }],
+      ['de quem foi pausado', { role: 'administrador', status: 'inativo', apagado: false }],
+      ['de quem virou membro', { role: 'membro', status: 'ativo', apagado: false }],
+      ['da própria pessoa', 'propria'],
+      ['sem autor', null],
+    ] as const)('%s não serve', async (_, autor) => {
       for (const papel of ['membro', 'admin'] as const) {
-        for (const autor of ['ele mesmo', 'membro', 'ex-administrador', 'sem autor']) {
-          const { pessoa, companhiaId, ambienteId, conviteId, token } = await convidar(papel);
-          await tornarMaster(pessoa);
-          const outra = await criarPessoa(admin);
-          await admin`insert into public.company_members (company_id, user_id, role, deleted_at) values
-            (${companhiaId}, ${outra.usuarioId}, ${autor === 'membro' ? 'membro' : 'administrador'},
-             ${autor === 'ex-administrador' ? new Date() : null})`;
-          const quem = autor === 'ele mesmo' ? pessoa : autor === 'sem autor' ? ninguem : outra;
-          await admin`update private.workspace_invitations set created_by = ${quem.usuarioId} where id = ${conviteId}`;
-
-          await expect(aceitar(pessoa, token), autor).rejects.toMatchObject({ codigo: 'master_sem_convite' });
-
-          const { vinculos, convite } = await situacao(ambienteId);
-          expect(vinculos.map(({ user_id }) => user_id)).toEqual([outra.usuarioId]);
-          expect(convite).toBe('pendente');
+        const { pessoa, companhiaId, ambienteId, conviteId, token } = await preparar(papel);
+        const quem = autor === 'propria' ? pessoa : autor && (await criarPessoa(admin));
+        if (autor && autor !== 'propria') {
+          await admin`insert into public.company_members (company_id, user_id, role, status, deleted_at)
+                      values (${companhiaId}, ${quem!.usuarioId}, ${autor.role}, ${autor.status},
+                              ${autor.apagado ? new Date() : null})`;
         }
+        await admin`update private.workspace_invitations set created_by = ${quem?.usuarioId ?? null}
+                    where id = ${conviteId}`;
+
+        await expect(aceitar(pessoa, token)).rejects.toMatchObject({ codigo: 'convite_invalido' });
+
+        const { vinculos, liberado, convite } = await situacao(ambienteId);
+        expect(vinculos.some(({ user_id }) => user_id === pessoa.usuarioId)).toBe(false);
+        expect({ liberado, convite }).toEqual({ liberado: [], convite: 'pendente' });
       }
     });
   });

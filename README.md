@@ -159,6 +159,7 @@ Uma pessoa participa de várias companhias, e cada companhia tem vários ambient
 - Uma companhia nunca enxerga outra.
 - Ambiente desativado pelo Master só volta pelo Master.
 - Companhia sem administrador: os membros continuam nos ambientes liberados.
+- Convite vale por até 7 dias e só enquanto quem convidou for administrador da companhia.
 - O Master não lê dados financeiros de companhia alheia nem entra nela sem convite de um administrador. O painel dele ainda não existe.
 
 As regras estão em `src/regras` e os casos, em `tests/integracao/companhias.test.ts`. Ainda não há rota para elas.

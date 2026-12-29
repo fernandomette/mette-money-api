@@ -1,21 +1,9 @@
--- Etapa 02, card #79: leva os ambientes que já existem para as companhias.
+-- Etapa 02, card #79: retira a chave do proprietário do ambiente, que deixou de existir.
+--
+-- Não converte dados: nenhum banco com dados reais existe ainda. Num banco local com ambientes antigos, a
+-- migration seguinte falha, porque `company_id` é obrigatório: recrie o banco.
 
--- Uma companhia para cada ambiente, com o mesmo nome. Juntar ambientes na mesma companhia daria a um
--- administrador acesso a ambientes que ele não alcançava. Não se sabe quem desativou os inativos:
--- `inativado_por` fica vazio, e então só o Master reativa.
-update public.workspaces set company_id = gen_random_uuid();
-
-insert into public.companies (id, nome) select company_id, nome from public.workspaces;
-
--- Proprietário e admin do ambiente viram administradores da companhia. Vínculo inativo ou apagado
--- continua sem dar acesso.
-insert into public.company_members (company_id, user_id, role, status, deleted_at, deleted_by)
-select w.company_id, m.user_id,
-  case when m.role = 'membro' then 'membro' else 'administrador' end, m.status, m.deleted_at, m.deleted_by
-from public.workspace_members m join public.workspaces w on w.id = m.workspace_id;
-
--- O proprietário deixou de existir. A chave precisa sair antes das colunas e da restrição em que se
--- apoia, o que a migration seguinte faz.
+-- A chave precisa sair antes das colunas e da restrição em que se apoia, o que a migration seguinte faz.
 alter table public.workspaces drop constraint workspaces_owner_e_proprietario;
 
 comment on table public.companies is

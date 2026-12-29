@@ -71,7 +71,7 @@ await comoUsuario(identidade, (repositorio) => repositorio.ler('profiles', ['nom
 
 - **Não criar:** gatilho, função SQL, RPC, `pgPolicy`/RLS, view. `supabase/tests/so_estrutura.test.sql` recusa.
 - Tabela nova ou alterada: mudar `src/banco/tabelas.ts`, gerar o SQL com `npm run db:generate -- --name <nome>`, revisar linha a linha e aplicar com `npm run db:migrate`.
-- SQL à mão (`npm run db:generate -- --custom --name <nome>`) só para o que o Drizzle Kit não gera: permissões do `app_backend` e conversão de linhas que já existem.
+- SQL à mão (`npm run db:generate -- --custom --name <nome>`) só para o que o Drizzle Kit não gera: permissões do `app_backend`.
 - Não editar `supabase/migrations/meta`: é a foto das tabelas que o Drizzle Kit usa para gerar só a diferença. Migration já aplicada não muda.
 - Drizzle ORM na versão estável 0.45.x. Drizzle Kit só em `devDependencies`: ele traz 4 alertas moderados no `npm audit`.
 
@@ -81,7 +81,8 @@ await comoUsuario(identidade, (repositorio) => repositorio.ler('profiles', ['nom
 - Administrador alcança todos os ambientes ativos da companhia, sem linha em `workspace_members`. Membro alcança só os que têm linha ativa dele ali, e enquanto for membro ativo da companhia.
 - `workspaces.owner_id` e `workspace_members.role` ficaram só como histórico: não leia nem grave. Quem criou o ambiente está em `created_by`.
 - Ambiente é ativado e desativado por `mudarStatusDoAmbiente` (`src/regras/ambientes.ts`): só por quem o criou, e nunca o que outra pessoa desativou. O painel do Master, quando existir, grava sempre o id do Master em `inativado_por`, mesmo se o ambiente já estava inativo.
-- Ser Master não libera dado de ninguém. Regra que cria ou reativa vínculo com companhia recusa que ele entre na de outra pessoa sem convite de um administrador dela (`master_sem_convite`).
+- Ser Master não libera dado de ninguém. Regra que cria ou reativa vínculo com companhia não pode deixar que ele se coloque na de outra pessoa.
+- Convite só vale enquanto quem convidou for administrador ativo da companhia, para qualquer papel e qualquer convidado.
 - Tabela com `workspace_id` nunca declara `companhia` nas regras: aberta pela companhia, mostraria os dados de um ambiente inativo. `tests/arquitetura.test.ts` recusa.
 
 **Tabela do ambiente:** tem `workspace_id`, único `(workspace_id, id)` e, na relação com outra tabela do ambiente, chave estrangeira composta com `workspace_id`. Pessoa citada (ex.: titular) aponta para o vínculo dela, não para `profiles`. O teste do card prova que outra companhia e outro ambiente não leem, não criam e não alteram.

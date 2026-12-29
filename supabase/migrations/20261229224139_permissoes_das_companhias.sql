@@ -6,6 +6,3 @@ grant select on public.companies to app_backend;
 grant select, insert, update (status, deleted_at, deleted_by, updated_at, updated_by)
   on public.company_members to app_backend;
 grant insert, update (status, inativado_por, updated_at, updated_by) on public.workspaces to app_backend;
-
--- Saber se quem aceita um convite é Master. Só leitura: `is_admin` continua fora do alcance do backend.
-grant select (auth_user_id, is_admin, deleted_at) on private.user_privileges to app_backend;

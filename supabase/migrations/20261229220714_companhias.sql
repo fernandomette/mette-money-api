@@ -1,7 +1,7 @@
 -- Etapa 02, card #79: tabelas de companhia e colunas novas do ambiente (decisão D36).
 --
--- Gerado pelo Drizzle Kit a partir de `src/banco/tabelas.ts`. `company_id` ainda aceita vazio: a migration
--- seguinte cria uma companhia para cada ambiente que já existe, e a última torna a coluna obrigatória.
+-- Gerado pelo Drizzle Kit a partir de `src/banco/tabelas.ts`. A última migration
+-- deste card torna `company_id` obrigatória.
 
 CREATE TABLE "companies" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

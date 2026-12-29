@@ -66,8 +66,6 @@ select set_eq(
     'company_members.updated_at: update', 'company_members.updated_by: update',
     'workspaces.status: update', 'workspaces.inativado_por: update', 'workspaces.updated_at: update',
     'workspaces.updated_by: update',
-    'private.user_privileges.auth_user_id: select', 'private.user_privileges.is_admin: select',
-    'private.user_privileges.deleted_at: select',
     'workspace_members.status: update', 'workspace_members.deleted_at: update', 'workspace_members.deleted_by: update',
     'workspace_members.updated_at: update', 'workspace_members.updated_by: update',
     'private.workspace_invitations.status: update', 'private.workspace_invitations.updated_at: update',
@@ -77,7 +75,7 @@ select set_eq(
     'private.device_sessions.revoked_at: update', 'private.device_sessions.updated_at: update',
     'private.device_sessions.updated_by: update'
   ],
-  'em colunas: nunca altera quem criou, o papel, is_admin, a companhia nem o ambiente da linha'
+  'em colunas: nunca altera quem criou, o papel, a companhia nem o ambiente da linha'
 );
 
 select is_empty(

@@ -10,7 +10,6 @@ import {
   deviceSessions,
   profiles,
   userDevices,
-  userPrivileges,
   workspaceMembers,
   workspaces,
 } from './tabelas.ts';
@@ -135,19 +134,4 @@ export async function companhiaDoAmbienteAtivo(tx: Transacao, ambienteId: string
       ),
     );
   return ambiente?.companhiaId;
-}
-
-/** Ser Master não libera nada aqui: serve para recusar o que ele não pode fazer. */
-export async function ehMaster(tx: Transacao, { usuarioId }: Identidade) {
-  const linhas = await tx
-    .select({ id: userPrivileges.authUserId })
-    .from(userPrivileges)
-    .where(
-      and(
-        eq(userPrivileges.authUserId, usuarioId),
-        eq(userPrivileges.isAdmin, true),
-        isNull(userPrivileges.deletedAt),
-      ),
-    );
-  return linhas.length > 0;
 }
