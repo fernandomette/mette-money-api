@@ -61,6 +61,11 @@ export class Repositorio {
     this.#ambiente = ambiente;
   }
 
+  /** Quem está agindo, segundo o login conferido. */
+  get usuarioId() {
+    return this.#quem.usuarioId;
+  }
+
   /** Recusa quem não tem um destes papéis no ambiente aberto. */
   exigirPapel(...papeis: Papel[]) {
     if (!this.#ambiente?.papel || !papeis.includes(this.#ambiente.papel)) {

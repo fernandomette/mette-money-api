@@ -19,10 +19,18 @@ export async function removerMembro(repositorio: Repositorio, userId: string) {
 
 async function exigirMembroAdministravel(repositorio: Repositorio, userId: string) {
   repositorio.exigirPapel('admin', 'proprietario');
-  const [membro] = await repositorio.ler('workspaceMembers', ['role'], { userId }, { travar: true });
+  const [membro] = await repositorio.ler(
+    'workspaceMembers',
+    ['userId', 'role'],
+    { userId },
+    { travar: true },
+  );
   if (!membro) throw new ErroDaApi(404, 'membro_nao_encontrado', 'Pessoa não encontrada.');
   // O vínculo do proprietário só muda por transferência de posse.
   if (membro.role === 'proprietario') {
     throw new ErroDaApi(409, 'membro_proprietario', 'O proprietário não pode ser pausado nem removido.');
+  }
+  if (membro.userId === repositorio.usuarioId) {
+    throw new ErroDaApi(409, 'proprio_vinculo', 'Você não pode pausar nem remover a si mesmo.');
   }
 }

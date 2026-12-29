@@ -157,7 +157,7 @@ Antes de abrir um ambiente, o backend pergunta: "esta pessoa pode usar este ambi
 | Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o que é dela e não grava |
 
 - A conferência fica em um lugar só, `src/banco/acesso.ts`, e vale já na chamada seguinte à mudança. Depois dela, o repositório filtra toda consulta pelo ambiente aberto.
-- Membro lê o ambiente e os vínculos. Só admin e proprietário pausam ou removem alguém, e ninguém mexe no vínculo do proprietário.
+- Membro lê o ambiente e os vínculos. Só admin e proprietário pausam ou removem alguém, ninguém mexe no vínculo do proprietário e ninguém pausa ou remove a si mesmo.
 - Uma linha não consegue apontar para outra de um ambiente diferente: a chave estrangeira leva o `workspace_id` junto.
 - Quem tenta por fora do backend (API do Supabase, GraphQL, arquivos ou tempo real) não alcança nada, com ou sem login.
 

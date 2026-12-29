@@ -243,6 +243,10 @@ describe('isolamento entre ambientes', () => {
         await expect(acao(ana, casa, bruno)).rejects.toMatchObject({ codigo: 'membro_nao_encontrado' });
         await expect(acao(davi, casa, ana)).rejects.toMatchObject({ codigo: 'membro_proprietario' });
         await expect(acao(ana, casa, ana)).rejects.toMatchObject({ codigo: 'membro_proprietario' });
+        // Ninguém pausa nem remove a si mesmo.
+        await expect(acao(davi, casa, davi)).rejects.toMatchObject({ codigo: 'proprio_vinculo' });
+        const emMaiusculas = { ...davi, usuarioId: davi.usuarioId.toUpperCase() };
+        await expect(acao(davi, casa, emMaiusculas)).rejects.toMatchObject({ codigo: 'proprio_vinculo' });
         // Quem já foi removido não é alterado nem volta.
         await expect(acao(ana, casa, fabio)).rejects.toMatchObject({ codigo: 'membro_nao_encontrado' });
       }
