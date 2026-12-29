@@ -1,12 +1,21 @@
 // Quem pode usar o quê, agora. É o único lugar que faz esta conferência (D38): não repita estas
 // condições em rota, regra ou consulta. Todas as datas são comparadas com o relógio do banco.
 
-import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Identidade } from '../autenticacao.ts';
 import type { Transacao } from './conexao.ts';
-import { deviceSessions, profiles, userDevices, workspaceMembers, workspaces } from './tabelas.ts';
+import {
+  companies,
+  companyMembers,
+  deviceSessions,
+  profiles,
+  userDevices,
+  workspaceMembers,
+  workspaces,
+} from './tabelas.ts';
 
-export type Papel = (typeof workspaceMembers.$inferSelect)['role'];
+/** Papel da pessoa na companhia. */
+export type Papel = (typeof companyMembers.$inferSelect)['role'];
 
 /** `undefined` para quem ainda está no cadastro ou teve o perfil apagado. */
 export async function situacaoDaConta(tx: Transacao, { usuarioId }: Identidade) {
@@ -48,36 +57,81 @@ export async function sessaoAprovada(tx: Transacao, { usuarioId, sessaoId }: Ide
 }
 
 /**
- * Ambientes ativos em que a pessoa tem vínculo ativo. Só vale depois de `sessaoAprovada`. O Master não
- * entra: ele só vê dados do ambiente em que também é membro.
+ * Companhias ativas em que a pessoa tem vínculo ativo, com o papel dela em cada uma. Só vale depois de
+ * `sessaoAprovada`. O Master não entra: ele só alcança a companhia em que também participa.
  */
-export function ambientesLiberados(tx: Transacao, { usuarioId }: Identidade, ambienteId?: string) {
+export function companhiasLiberadas(tx: Transacao, { usuarioId }: Identidade, companhiaId?: string) {
   return tx
-    .select({ id: workspaces.id, nome: workspaces.nome, papel: workspaceMembers.role })
-    .from(workspaceMembers)
-    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .select({ id: companies.id, nome: companies.nome, papel: companyMembers.role })
+    .from(companyMembers)
+    .innerJoin(companies, eq(companies.id, companyMembers.companyId))
     .where(
       and(
-        eq(workspaceMembers.userId, usuarioId),
-        ambienteId === undefined ? undefined : eq(workspaces.id, ambienteId),
-        eq(workspaceMembers.status, 'ativo'),
-        isNull(workspaceMembers.deletedAt),
-        eq(workspaces.status, 'ativo'),
-        isNull(workspaces.deletedAt),
+        vinculoComACompanhia(usuarioId),
+        companhiaId === undefined ? undefined : eq(companies.id, companhiaId),
       ),
     );
 }
 
-export async function ambienteAtivo(tx: Transacao, ambienteId: string) {
-  const linhas = await tx
-    .select({ id: workspaces.id })
+/**
+ * Ambientes ativos que a pessoa pode usar: administrador, todos os da companhia; membro, só os liberados
+ * para ele em `workspace_members`. Só vale depois de `sessaoAprovada`.
+ */
+export function ambientesLiberados(tx: Transacao, { usuarioId }: Identidade, ambienteId?: string) {
+  return tx
+    .select({
+      id: workspaces.id,
+      nome: workspaces.nome,
+      companhiaId: workspaces.companyId,
+      papel: companyMembers.role,
+    })
     .from(workspaces)
+    .innerJoin(companies, eq(companies.id, workspaces.companyId))
+    .innerJoin(companyMembers, eq(companyMembers.companyId, companies.id))
+    .leftJoin(
+      workspaceMembers,
+      and(
+        eq(workspaceMembers.workspaceId, workspaces.id),
+        eq(workspaceMembers.userId, companyMembers.userId),
+        eq(workspaceMembers.status, 'ativo'),
+        isNull(workspaceMembers.deletedAt),
+      ),
+    )
+    .where(
+      and(
+        vinculoComACompanhia(usuarioId),
+        ambienteId === undefined ? undefined : eq(workspaces.id, ambienteId),
+        eq(workspaces.status, 'ativo'),
+        isNull(workspaces.deletedAt),
+        or(eq(companyMembers.role, 'administrador'), isNotNull(workspaceMembers.userId)),
+      ),
+    );
+}
+
+/** Vínculo e companhia ativos e não apagados. */
+const vinculoComACompanhia = (usuarioId: string) =>
+  and(
+    eq(companyMembers.userId, usuarioId),
+    eq(companyMembers.status, 'ativo'),
+    isNull(companyMembers.deletedAt),
+    eq(companies.status, 'ativo'),
+    isNull(companies.deletedAt),
+  );
+
+/** A companhia do ambiente, se os dois estiverem ativos. */
+export async function companhiaDoAmbienteAtivo(tx: Transacao, ambienteId: string) {
+  const [ambiente] = await tx
+    .select({ companhiaId: companies.id })
+    .from(workspaces)
+    .innerJoin(companies, eq(companies.id, workspaces.companyId))
     .where(
       and(
         eq(workspaces.id, ambienteId),
         eq(workspaces.status, 'ativo'),
         isNull(workspaces.deletedAt),
+        eq(companies.status, 'ativo'),
+        isNull(companies.deletedAt),
       ),
     );
-  return linhas.length > 0;
+  return ambiente?.companhiaId;
 }

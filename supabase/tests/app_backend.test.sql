@@ -43,10 +43,11 @@ select set_eq(
       and has_table_privilege('app_backend', c.oid, p.permissao)
   $$,
   array[
-    'profiles: select', 'workspaces: select', 'workspace_members: select', 'workspace_members: insert',
+    'profiles: select', 'companies: select', 'company_members: select', 'company_members: insert',
+    'workspaces: select', 'workspaces: insert', 'workspace_members: select', 'workspace_members: insert',
     'private.workspace_invitations: select', 'private.device_sessions: select', 'private.audit_logs: insert'
   ],
-  'em tabelas inteiras: lê cinco, cria vínculo e só inclui na auditoria'
+  'em tabelas inteiras: lê sete, cria ambiente e vínculos e só inclui na auditoria'
 );
 select set_eq(
   $$
@@ -61,6 +62,10 @@ select set_eq(
   $$,
   array[
     'profiles.nome: update', 'profiles.updated_at: update', 'profiles.updated_by: update',
+    'company_members.status: update', 'company_members.deleted_at: update', 'company_members.deleted_by: update',
+    'company_members.updated_at: update', 'company_members.updated_by: update',
+    'workspaces.status: update', 'workspaces.inativado_por: update', 'workspaces.updated_at: update',
+    'workspaces.updated_by: update',
     'workspace_members.status: update', 'workspace_members.deleted_at: update', 'workspace_members.deleted_by: update',
     'workspace_members.updated_at: update', 'workspace_members.updated_by: update',
     'private.workspace_invitations.status: update', 'private.workspace_invitations.updated_at: update',
@@ -70,7 +75,7 @@ select set_eq(
     'private.device_sessions.revoked_at: update', 'private.device_sessions.updated_at: update',
     'private.device_sessions.updated_by: update'
   ],
-  'em colunas: nunca altera quem criou, o papel, o dono nem o ambiente da linha'
+  'em colunas: nunca altera quem criou, o papel, a companhia nem o ambiente da linha'
 );
 
 select is_empty(

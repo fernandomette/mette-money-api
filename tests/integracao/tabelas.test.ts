@@ -38,13 +38,13 @@ describe('tabelas em TypeScript e no banco', () => {
     expect(await descrever(temporario, consulta)).toEqual(noBanco);
   });
 
-  // O Drizzle não descreve este tipo de chave. Uma nova só entra aqui de propósito.
-  it('só uma chave é conferida no fim da transação, e existe apenas na migration', async () => {
+  // O Drizzle não descreve este tipo de chave: ela ficaria só na migration, sem comparação.
+  it('nenhuma chave é conferida só no fim da transação', async () => {
     const chaves = await real`
       select conname from pg_constraint
       where condeferrable and connamespace in ('public'::regnamespace, 'private'::regnamespace)`;
 
-    expect(chaves.map((chave) => chave.conname)).toEqual(['workspaces_owner_e_proprietario']);
+    expect(chaves.map((chave) => chave.conname)).toEqual([]);
   });
 });
 

@@ -64,6 +64,27 @@
       "when": 1798579947975,
       "tag": "20261229213227_regras_no_codigo",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798585286237,
+      "tag": "20261229230126_retira_papel_do_dono",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798585288263,
+      "tag": "20261229230128_companhias",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798585290261,
+      "tag": "20261229230130_permissoes_das_companhias",
+      "breakpoints": true
     }
   ]
 }

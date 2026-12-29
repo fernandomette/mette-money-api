@@ -28,7 +28,7 @@ mette-money-app  <── dados ────────────────�
 
 O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
 
-> **Situação em 29/12/2026:** o backend existe, só na sua máquina, com duas rotas: uma de verificação, que devolve o perfil de quem fez login, e uma para sair da conta. O repositório já separa os ambientes, registra o autor de cada mudança e grava a auditoria. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
+> **Situação em 29/12/2026:** o backend existe, só na sua máquina, com duas rotas: uma de verificação, que devolve o perfil de quem fez login, e uma para sair da conta. O repositório já separa as companhias e os ambientes, registra o autor de cada mudança e grava a auditoria. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
 
 ## Decisões de acesso a dados (D33, D34, D35 e D38)
 
@@ -145,6 +145,25 @@ As permissões do `app_backend` não cabem na descrição em TypeScript. Para el
 
 **Tabela nova** precisa das seis colunas de controle, de uma entrada em `src/banco/regras-das-tabelas.ts` e, se for de um ambiente, da chave composta (receita no [AGENTS.md](AGENTS.md)). Se faltar algo, `npm run typecheck`, `npm test` ou `npm run db:test` acusa.
 
+## Companhias e papéis
+
+Uma pessoa participa de várias companhias, e cada companhia tem vários ambientes. O papel é da companhia: a mesma pessoa pode ser administradora em uma e membro em outra (decisão D36).
+
+| Ação | Membro | Administrador |
+|---|---|---|
+| Usar ambientes | Só os liberados para ele | Todos os da companhia |
+| Criar ambiente | Não | Sim |
+| Ativar e desativar ambiente | Não | Só os que ele criou |
+| Pausar e retirar pessoas da companhia | Não | Sim, inclusive outro administrador, mas não a si mesmo |
+
+- Uma companhia nunca enxerga outra.
+- Ambiente desativado pelo Master só volta pelo Master.
+- Companhia sem administrador: os membros continuam nos ambientes liberados.
+- Convite vale por até 7 dias e só enquanto quem convidou for administrador da companhia.
+- O Master não lê dados financeiros de companhia alheia nem entra nela sem convite de um administrador. O painel dele ainda não existe.
+
+As regras estão em `src/regras` e os casos, em `tests/integracao/companhias.test.ts`. Ainda não há rota para elas.
+
 ## Isolamento entre ambientes
 
 Antes de abrir um ambiente, o backend pergunta: "esta pessoa pode usar este ambiente agora?". Só abre se **tudo** isto valer:
@@ -152,12 +171,14 @@ Antes de abrir um ambiente, o backend pergunta: "esta pessoa pode usar este ambi
 | Conferência | Se falhar |
 |---|---|
 | Perfil ativo e não apagado | Bloqueia todos os ambientes. Conta inativa é recusada em qualquer chamada, com `conta_inativa` (403) |
-| Vínculo ativo e não apagado | Bloqueia só aquele ambiente |
-| Ambiente ativo e não apagado | Bloqueia todos os membros dele |
+| Companhia ativa e não apagada | Bloqueia todos os ambientes dela |
+| Vínculo com a companhia ativo e não apagado | Bloqueia só aquela companhia |
+| Para membro: ambiente liberado, com vínculo ativo e não apagado | Bloqueia só aquele ambiente |
+| Ambiente ativo e não apagado | Bloqueia para todos. O administrador ainda o vê na lista da companhia, para poder reativar |
 | Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o que é dela e não grava |
 
 - A conferência fica em um lugar só, `src/banco/acesso.ts`, e vale já na chamada seguinte à mudança. Depois dela, o repositório filtra toda consulta pelo ambiente aberto.
-- Membro lê o ambiente e os vínculos. Só admin e proprietário pausam ou removem alguém, ninguém mexe no vínculo do proprietário e ninguém pausa ou remove a si mesmo.
+- Membro lê o ambiente e os vínculos. Só o administrador da companhia tira ou devolve o ambiente de alguém, e ninguém faz isso consigo mesmo.
 - Uma linha não consegue apontar para outra de um ambiente diferente: a chave estrangeira leva o `workspace_id` junto.
 - Quem tenta por fora do backend (API do Supabase, GraphQL, arquivos ou tempo real) não alcança nada, com ou sem login.
 
