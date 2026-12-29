@@ -18,11 +18,7 @@ A especificação e o roadmap ficam no repositório do frontend: `fernandomette/
 
 ## Acesso a dados (D33, D34, D35 e D38)
 
-**D38, aprovada em 29/12/2026: as regras ficam no código, não no banco.** Ela substitui os trechos de D33 a D35 que usavam RLS, gatilhos e funções SQL.
-
-> **Transição.** O código da `homolog` (cards #2 a #5, #73 e #74) ainda usa gatilhos, funções e RLS. Um PR de base leva essas regras para o código e retira as do banco, com migration nova. Até ele entrar: não crie gatilho, função nem `pgPolicy`, e não remova os atuais por partes, porque hoje são eles que protegem os dados. Tabela ou rota nova espera o PR de base, e nenhum card financeiro começa antes dele.
->
-> **Como o código atual funciona** (texto que o PR de base remove): `comoUsuario` (`src/banco/como-usuario.ts`) é o único caminho até o banco e informa quem age; os gatilhos `set_updated_at`, `registrar_autoria`, `auditar` e `sem_exclusao` preenchem datas, autor e auditoria e recusam `DELETE`; as `pgPolicy` de `tabelas.ts` usam `ambienteLiberado` e `naoApagada`; os testes de `supabase/tests` conferem tudo isso. Para corrigir algo nesse código, siga a [versão anterior desta seção](https://github.com/fernandomette/mette-money-api/blob/2ed5ff5/AGENTS.md#acesso-a-dados-d33-a-d35).
+**D38, aprovada em 29/12/2026: as regras ficam no código, não no banco.** Ela substitui os trechos de D33 a D35 que usavam RLS, gatilhos e funções SQL. Eles saíram do banco no PR de base.
 
 **Caminho único (D33):** app -> backend Node (`netlify/functions`) -> Drizzle ORM -> PostgreSQL.
 
@@ -34,11 +30,30 @@ rota            confere o login e valida a entrada com Zod
 ```
 
 - Usuário e sessão saem do login conferido, nunca do que o cliente enviou. Companhia e ambiente pedidos só valem depois de conferido o vínculo ativo.
-- Toda chamada confere, antes de ler ou gravar: perfil, companhia, vínculo e ambiente ativos e não apagados, e sessão aprovada em aparelho registrado. Essa conferência existe em um lugar só.
+- Toda chamada confere, antes de ler ou gravar: perfil, companhia, vínculo e ambiente ativos e não apagados, e sessão aprovada em aparelho registrado. Essa conferência existe em um lugar só: `src/banco/acesso.ts`. A companhia entra nela com o card #79.
 - Rota nova é um arquivo em `netlify/functions`, feito com `rota` (`src/http/rota.ts`), `identificar` (`src/autenticacao.ts`) e `validar` (`src/http/erros.ts`).
-- Rota e regra não importam o Drizzle nem as tabelas: só o repositório. O PR de base cria o teste que recusa o contrário; ele ainda não existe.
+- Rota e regra (`src/regras`) não importam o Drizzle nem as tabelas: só `src/banco/repositorio.ts`. Quem recusa o contrário é `tests/arquitetura.test.ts`.
 - O repositório exige o contexto (usuário, companhia, ambiente e `request_id`) e aplica o filtro sozinho. Sem RLS, uma consulta sem filtro mostraria dados de outra família: não existe atalho para consultar sem contexto.
 - `anon` e `authenticated` continuam sem permissão nas tabelas. O backend conecta como `app_backend`, com as permissões mínimas e sem `DELETE`.
+
+**Como usar o repositório:**
+
+```ts
+// Dentro de um ambiente: confere o acesso e alcança só as linhas dele.
+await noAmbiente(identidade, ambienteId, async (repositorio) => {
+  repositorio.exigirPapel('admin', 'proprietario');
+  const membros = await repositorio.ler('workspaceMembers', ['userId', 'role']);
+  await repositorio.alterar('workspaceMembers', { status: 'inativo' }, { userId });
+});
+
+// Fora de um ambiente: alcança só o que é da própria pessoa.
+await comoUsuario(identidade, (repositorio) => repositorio.ler('profiles', ['nome']));
+```
+
+- `ler`, `criar`, `alterar` e `apagar` já filtram, escondem o apagado, preenchem autor e datas e gravam a auditoria. Falta alguma consulta (ordem, faixa de datas, soma)? Acrescente o método no repositório, com o mesmo filtro; não devolva a transação para quem chama.
+- Sem aparelho aprovado, a pessoa lê o que é dela e não grava. `gravarSemAparelho` existe só para o que vem antes da aprovação, como aceitar convite, e para sair da conta.
+- Ambiente de outra pessoa responde 404, igual a um que não existe. Conta inativa responde 403 `conta_inativa`, e o app encerra a sessão.
+- Tabela nova só compila com uma entrada em `src/banco/regras-das-tabelas.ts`: chave, colunas auditáveis e de quem é a linha (`ambiente` ou `pessoa`). O card também libera ao `app_backend`, em migration própria, só as permissões que usar, e atualiza as listas de `supabase/tests/app_backend.test.sql`.
 
 **O que fica no banco (D34 e D38):**
 
@@ -50,9 +65,9 @@ rota            confere o login e valida a entrada com Zod
 | `not null`, valor padrão e `check` simples | Auditoria |
 | Usuário `app_backend` e suas permissões | Convites, aparelhos, sessões e situação do ambiente |
 
-- **Não criar:** gatilho, função SQL, RPC, `pgPolicy`/RLS, view com regra.
+- **Não criar:** gatilho, função SQL, RPC, `pgPolicy`/RLS, view. `supabase/tests/so_estrutura.test.sql` recusa.
 - Tabela nova ou alterada: mudar `src/banco/tabelas.ts`, gerar o SQL com `npm run db:generate -- --name <nome>`, revisar linha a linha e aplicar com `npm run db:migrate`.
-- SQL à mão (`npm run db:generate -- --custom --name <nome>`) só para o que o Drizzle Kit não gera: permissões do `app_backend` e a retirada das regras antigas.
+- SQL à mão (`npm run db:generate -- --custom --name <nome>`) só para o que o Drizzle Kit não gera: permissões do `app_backend`.
 - Não editar `supabase/migrations/meta`: é a foto das tabelas que o Drizzle Kit usa para gerar só a diferença. Migration já aplicada não muda.
 - Drizzle ORM na versão estável 0.45.x. Drizzle Kit só em `devDependencies`: ele traz 4 alertas moderados no `npm audit`.
 

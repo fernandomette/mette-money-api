@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { conectarAoBanco } from './apoio/banco';
+import sair from '../../netlify/functions/sair.ts';
+import verificacao from '../../netlify/functions/verificacao.ts';
+import { aprovarSessao, conectarAoBanco } from './apoio/banco';
 import {
   criarUsuarioFicticio,
   entrarComo,
@@ -32,78 +34,74 @@ describe('dispositivos e segurança', () => {
     }
   });
 
-  const criarDispositivo = async () => {
-    const [{ id }] = await sql`
-      insert into private.user_devices (user_id, nome, tipo, credential_hash, verified_at)
-      values (${ana.id}, 'Aparelho Fictício', 'outro', private.hash_token(private.gerar_token()), now())
-      returning id`;
-    return id as string;
-  };
+  const chamarSair = (sessao: Sessao) => comToken(sessao, sair, 'POST');
 
-  // Base do card #9: o banco reconhece a sessão pelo `session_id` do token de login verdadeiro.
-  it('a liberação segue o session_id do token e é encerrada quando a pessoa sai da conta', async () => {
-    const celular = await entrarComo(ana);
-    const computador = await entrarComo(ana);
-    const dispositivoId = await criarDispositivo();
-    for (const sessao of [celular, computador]) {
-      await sql`insert into private.device_sessions (user_id, device_id, session_id)
-                values (${ana.id}, ${dispositivoId}, ${await sessionIdDoToken(sessao)})`;
-    }
+  // Base do card #9: a liberação é reconhecida pelo `session_id` do token de login verdadeiro.
+  it('sair encerra a liberação deste login, e só dele, e o token deixa de valer', async () => {
+    const [celular, computador] = [await entrarComo(ana), await entrarComo(ana)];
+    const ids = [await sessionIdDoToken(celular), await sessionIdDoToken(computador)];
+    for (const id of ids) await aprovarSessao(sql, ana.id, id);
 
     // O token é trocado a cada hora; a sessão, e portanto a liberação, continua a mesma.
-    const antes = await sessionIdDoToken(celular);
     expect((await celular.auth.refreshSession()).error).toBeNull();
-    expect(await sessionIdDoToken(celular)).toBe(antes);
+    expect(await sessionIdDoToken(celular)).toBe(ids[0]);
 
-    expect((await celular.auth.signOut({ scope: 'local' })).error).toBeNull();
+    const resposta = await chamarSair(celular);
 
-    // A linha do celular continua lá, encerrada. A do computador segue valendo.
+    expect(resposta.status).toBe(200);
+    expect(await resposta.json()).toEqual({});
     const linhas = await sql`
       select id, session_id, revoked_at is null as aberta from private.device_sessions
-      where device_id = ${dispositivoId} order by aberta`;
-    expect(linhas.map(({ session_id, aberta }) => ({ session_id, aberta }))).toEqual([
-      { session_id: antes, aberta: false },
-      { session_id: await sessionIdDoToken(computador), aberta: true },
+      where session_id in ${sql(ids)} order by aberta`;
+    expect(linhas.map(({ session_id, aberta }) => [session_id, aberta])).toEqual([
+      [ids[0], false],
+      [ids[1], true],
     ]);
-
-    // Quem encerrou foi o serviço de login, que não informa usuário: o registro mostra isso.
     const registros = await sql`
-      select actor_id, db_role, campos from private.audit_logs
+      select actor_id, db_role, campos, request_id from private.audit_logs
       where entidade_id = ${linhas[0].id} and acao = 'alterar'`;
     expect([...registros]).toEqual([
-      { actor_id: null, db_role: 'supabase_auth_admin', campos: ['revoked_at'] },
+      {
+        actor_id: ana.id,
+        db_role: 'app_backend',
+        campos: ['revoked_at'],
+        request_id: resposta.headers.get('x-request-id'),
+      },
     ]);
+
+    // Sair de novo com o mesmo token é recusado; o outro aparelho continua.
+    expect((await chamarSair(celular)).status).toBe(401);
+    expect((await comToken(computador, verificacao, 'GET')).status).toBe(200);
   });
 
-  // Sem a trava em `conferir_sessao`, a linha criada durante a saída ficaria aberta para sempre.
-  it('sair da conta enquanto a sessão está sendo liberada também encerra a linha', async () => {
-    const sessionId = await sessionIdDoToken(await entrarComo(ana));
-    const dispositivoId = await criarDispositivo();
-    const liberacao = await sql.reserve();
-    const saida = await sql.reserve();
-    try {
-      await liberacao`begin`;
-      await liberacao`insert into private.device_sessions (user_id, device_id, session_id)
-                      values (${ana.id}, ${dispositivoId}, ${sessionId})`;
-      const [{ pid }] = await saida`select pg_backend_pid() as pid`;
-      // Sem `await`: a saída fica presa até a liberação terminar.
-      const saindo = saida`delete from auth.sessions where id = ${sessionId}`.execute();
-      await expect
-        .poll(async () => (await sql`select pg_blocking_pids(${pid}) as por`)[0].por.length)
-        .toBe(1);
-      await liberacao`commit`;
-      await saindo;
-    } finally {
-      await liberacao`rollback`;
-      liberacao.release();
-      saida.release();
-    }
+  it('quem não tem aparelho aprovado ou foi inativado também consegue sair', async () => {
+    const semAparelho = await entrarComo(ana);
+    expect((await chamarSair(semAparelho)).status).toBe(200);
+    expect((await comToken(semAparelho, verificacao, 'GET')).status).toBe(401);
 
-    const linhas = await sql`select revoked_at is not null as encerrada from private.device_sessions
-                             where session_id = ${sessionId}`;
-    expect([...linhas]).toEqual([{ encerrada: true }]);
+    const inativa = await entrarComo(ana);
+    const id = await sessionIdDoToken(inativa);
+    await aprovarSessao(sql, ana.id, id);
+    await sql`update public.profiles set status = 'inativo' where auth_user_id = ${ana.id}`;
+    try {
+      expect((await comToken(inativa, verificacao, 'GET')).status).toBe(403);
+      expect((await chamarSair(inativa)).status).toBe(200);
+    } finally {
+      await sql`update public.profiles set status = 'ativo' where auth_user_id = ${ana.id}`;
+    }
+    const [linha] = await sql`select revoked_at is not null as encerrada from private.device_sessions
+                              where session_id = ${id}`;
+    expect(linha).toEqual({ encerrada: true });
   });
 });
+
+type Sessao = Awaited<ReturnType<typeof entrarComo>>;
+
+async function comToken(sessao: Sessao, funcao: (req: Request) => Promise<Response>, method: string) {
+  const { data } = await sessao.auth.getSession();
+  const authorization = `Bearer ${data.session!.access_token}`;
+  return funcao(new Request('http://127.0.0.1/api/teste', { method, headers: { authorization } }));
+}
 
 async function sessionIdDoToken(sessao: Awaited<ReturnType<typeof entrarComo>>) {
   const { data, error } = await sessao.auth.getClaims();

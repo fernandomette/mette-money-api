@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(9);
+select plan(8);
 
 select set_eq(
   $$
@@ -12,7 +12,7 @@ select set_eq(
     from pg_roles where rolname = 'app_backend'
   $$,
   $$ values (false, false, false, false, false, false) $$,
-  'app_backend não é superusuário, não ignora RLS e não cria papéis nem bancos'
+  'app_backend não é superusuário e não cria papéis nem bancos'
 );
 
 select is_empty(
@@ -42,43 +42,55 @@ select set_eq(
       and c.relkind in ('r', 'p', 'v', 'm')
       and has_table_privilege('app_backend', c.oid, p.permissao)
   $$,
-  array['profiles: select', 'workspaces: select', 'workspace_members: select'],
-  'em tabelas inteiras, só lê perfis, ambientes e vínculos'
+  array[
+    'profiles: select', 'workspaces: select', 'workspace_members: select', 'workspace_members: insert',
+    'private.workspace_invitations: select', 'private.device_sessions: select', 'private.audit_logs: insert'
+  ],
+  'em tabelas inteiras: lê cinco, cria vínculo e só inclui na auditoria'
 );
 select set_eq(
   $$
     select format('%s.%s: %s', c.oid::regclass, a.attname, p.permissao)
     from pg_class c
     join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped,
-         unnest(array['insert', 'update', 'references']) as p (permissao)
+         unnest(array['select', 'insert', 'update', 'references']) as p (permissao)
     where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'auth'::regnamespace)
       and c.relkind in ('r', 'p', 'v', 'm')
       and has_column_privilege('app_backend', c.oid, a.attnum, p.permissao)
+      and not has_table_privilege('app_backend', c.oid, p.permissao)
   $$,
-  array['profiles.nome: update', 'workspace_members.status: update', 'workspace_members.deleted_at: update'],
-  'em colunas, só altera o nome do perfil e pausa ou remove vínculos'
-);
-
--- Executadas só por dentro das regras de RLS: sem entrar em `private`, ele não as chama pelo nome.
-select set_eq(
-  $$
-    select oid::regprocedure::text from pg_proc
-    where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
-      and has_function_privilege('app_backend', oid, 'execute')
-  $$,
-  array['private.sessao_aprovada()', 'private.ambientes_liberados(text[])'],
-  'em funções, só as duas que conferem o acesso ao ambiente'
+  array[
+    'profiles.nome: update', 'profiles.updated_at: update', 'profiles.updated_by: update',
+    'workspace_members.status: update', 'workspace_members.deleted_at: update', 'workspace_members.deleted_by: update',
+    'workspace_members.updated_at: update', 'workspace_members.updated_by: update',
+    'private.workspace_invitations.status: update', 'private.workspace_invitations.updated_at: update',
+    'private.workspace_invitations.updated_by: update',
+    'private.user_devices.id: select', 'private.user_devices.user_id: select', 'private.user_devices.verified_at: select',
+    'private.user_devices.revoked_at: select', 'private.user_devices.deleted_at: select',
+    'private.device_sessions.revoked_at: update', 'private.device_sessions.updated_at: update',
+    'private.device_sessions.updated_by: update'
+  ],
+  'em colunas: nunca altera quem criou, o papel, o dono nem o ambiente da linha'
 );
 
 select is_empty(
   $$
-    select s from unnest(array['private', 'auth', 'storage', 'realtime']) as s
+    select oid::regprocedure from pg_proc
+    where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+      and has_function_privilege('app_backend', oid, 'execute')
+  $$,
+  'não executa nenhuma função do projeto'
+);
+
+select is_empty(
+  $$
+    select s from unnest(array['auth', 'storage', 'realtime']) as s
     where has_schema_privilege('app_backend', s, 'usage')
     union all
     select nspname from pg_namespace
     where nspname !~ '^pg_temp_' and has_schema_privilege('app_backend', oid, 'create')
   $$,
-  'app_backend não entra em private, auth, storage e realtime nem cria objetos em schema nenhum'
+  'app_backend não entra em auth, storage e realtime nem cria objetos em schema nenhum'
 );
 
 -- Vale para as tabelas de hoje e para as próximas: os papéis da API sem nenhuma permissão.
@@ -94,14 +106,6 @@ select is_empty(
   $$,
   'os papéis da API do Supabase não têm acesso a nenhuma tabela do projeto'
 );
-select is_empty(
-  $$
-    select policyname from pg_policies
-    where schemaname in ('public', 'private') and roles <> array['app_backend']::name[]
-  $$,
-  'toda regra de RLS é só para o app_backend'
-);
-
 select * from finish();
 
 rollback;

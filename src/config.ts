@@ -7,7 +7,7 @@ import { z } from 'zod';
 const papelDaConexao = (url: string) => new URL(url).username.split('.')[0];
 
 const formato = z.object({
-  // Qualquer outro usuário poderia ignorar o RLS, então o backend nem liga (D33).
+  // Qualquer outro usuário teria mais permissões do que o necessário, então o backend nem liga (D33).
   DATABASE_URL: z
     .url({ protocol: /^postgres(ql)?$/, hostname: /.+/ })
     .refine((url) => papelDaConexao(url) === 'app_backend', 'use o usuário app_backend'),

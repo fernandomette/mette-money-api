@@ -1,8 +1,6 @@
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { identificar } from '../../src/autenticacao.ts';
-import { comoUsuario } from '../../src/banco/como-usuario.ts';
-import { profiles } from '../../src/banco/tabelas.ts';
+import { comoUsuario } from '../../src/banco/repositorio.ts';
 import { validar } from '../../src/http/erros.ts';
 import { rota } from '../../src/http/rota.ts';
 
@@ -17,11 +15,8 @@ export default rota('GET', async (req, requestId) => {
   const identidade = await identificar(req, requestId);
   validar(SemParametros, Object.fromEntries(new URL(req.url).searchParams));
 
-  const [perfil] = await comoUsuario(identidade, (tx) =>
-    tx
-      .select({ nome: profiles.nome, status: profiles.status })
-      .from(profiles)
-      .where(eq(profiles.authUserId, identidade.usuarioId)),
+  const [perfil] = await comoUsuario(identidade, (repositorio) =>
+    repositorio.ler('profiles', ['nome', 'status']),
   );
   return { usuario: { id: identidade.usuarioId, perfil: perfil ?? null } };
 });

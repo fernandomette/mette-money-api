@@ -1,11 +1,11 @@
 import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { eq, sql as trecho } from 'drizzle-orm';
+import { sql as trecho } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { criarServidor } from '../../scripts/servidor-local.ts';
-import { comoUsuario } from '../../src/banco/como-usuario.ts';
+import { comoUsuario } from '../../src/banco/repositorio.ts';
 import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
-import { profiles, userPrivileges } from '../../src/banco/tabelas.ts';
+import { profiles, userDevices, userPrivileges } from '../../src/banco/tabelas.ts';
 import type { Identidade } from '../../src/autenticacao.ts';
 import { conectarAoBanco, sessaoAprovada } from './apoio/banco';
 import {
@@ -20,7 +20,7 @@ const recusado = { cause: { code: PERMISSAO_NEGADA } };
 
 describe('backend com Drizzle e app_backend', () => {
   let admin: ReturnType<typeof conectarAoBanco>;
-  /** Uma conexão só, para toda transação reaproveitar a mesma. */
+  /** Uma conexão só, para toda transação reaproveitar a mesma: nada pode passar de uma para outra. */
   let banco: Banco;
   let ana: UsuarioFicticio;
   let bruno: UsuarioFicticio;
@@ -46,42 +46,24 @@ describe('backend com Drizzle e app_backend', () => {
     await admin.end();
   });
 
-  describe('no banco, pelo Drizzle', () => {
-    it('sem usuário identificado, não lê nem altera nenhuma linha', async () => {
-      expect(await banco.select().from(profiles)).toEqual([]);
-      expect(await banco.update(profiles).set({ nome: 'Invadido' }).returning()).toEqual([]);
-    });
+  describe('no banco, pelo repositório', () => {
+    const lerPerfil = (usuario: UsuarioFicticio, filtro = {}, conexao = banco) =>
+      comoUsuario(como(usuario), (r) => r.ler('profiles', ['authUserId'], filtro), { conexao });
+    const mudarNome = (usuario: UsuarioFicticio, nome: string, filtro = {}) =>
+      comoUsuario(como(usuario), (r) => r.alterar('profiles', { nome }, filtro), { conexao: banco });
 
-    it('sem filtro na consulta, Ana lê só a própria linha', async () => {
-      const linhas = await comoUsuario(como(ana), (tx) => tx.select().from(profiles), banco);
-
-      expect(linhas.map((linha) => linha.authUserId)).toEqual([ana.id]);
-    });
-
-    it('sem filtro na alteração, Ana muda só a própria linha', async () => {
-      const alteradas = await comoUsuario(
-        como(ana),
-        (tx) => tx.update(profiles).set({ nome: 'Ana Alterada' }).returning(),
-        banco,
-      );
-
-      expect(alteradas.map((linha) => linha.authUserId)).toEqual([ana.id]);
+    it('sem filtro, Ana lê e altera só a própria linha', async () => {
+      expect(await lerPerfil(ana)).toEqual([{ authUserId: ana.id }]);
+      expect(await mudarNome(ana, 'Ana Alterada')).toBe(1);
+      expect(await nomeNoBanco(ana)).toBe('Ana Alterada');
       expect(await nomeNoBanco(bruno)).toBe('Bruno Fictício');
     });
 
     it('pedindo a linha de Bruno pelo id, Ana não lê nem altera', async () => {
-      const deBruno = eq(profiles.authUserId, bruno.id);
-      const [lidas, alteradas] = await comoUsuario(
-        como(ana),
-        async (tx) => [
-          await tx.select().from(profiles).where(deBruno),
-          await tx.update(profiles).set({ nome: 'Invadido' }).where(deBruno).returning(),
-        ],
-        banco,
-      );
+      const deBruno = { authUserId: bruno.id };
 
-      expect(lidas).toEqual([]);
-      expect(alteradas).toEqual([]);
+      expect(await lerPerfil(ana, deBruno)).toEqual([]);
+      expect(await mudarNome(ana, 'Invadido', deBruno)).toBe(0);
       expect(await nomeNoBanco(bruno)).toBe('Bruno Fictício');
     });
 
@@ -89,7 +71,7 @@ describe('backend com Drizzle e app_backend', () => {
       await admin`update public.profiles set status = 'inativo' where auth_user_id = ${bruno.id}`;
       try {
         let executou = false;
-        const pedido = comoUsuario(como(bruno), async () => (executou = true), banco);
+        const pedido = comoUsuario(como(bruno), async () => (executou = true), { conexao: banco });
         await expect(pedido).rejects.toMatchObject({ status: 403, codigo: 'conta_inativa' });
         expect(executou).toBe(false);
       } finally {
@@ -101,70 +83,30 @@ describe('backend com Drizzle e app_backend', () => {
       const caio = await criarUsuarioFicticio();
       await admin`insert into public.profiles (auth_user_id, nome) values (${caio.id}, 'Caio Fictício')`;
       sessoes.set(caio.id, await sessaoAprovada(admin, caio.id));
-      const lerEAlterar = () =>
-        comoUsuario(
-          como(caio),
-          async (tx) => [
-            ...(await tx.select().from(profiles)),
-            ...(await tx.update(profiles).set({ nome: 'Outro' }).returning()),
-          ],
-          banco,
-        );
-      expect(await lerEAlterar()).toHaveLength(2);
+      expect(await lerPerfil(caio)).toHaveLength(1);
+      expect(await mudarNome(caio, 'Outro')).toBe(1);
 
       await admin`update public.profiles set deleted_at = now() where auth_user_id = ${caio.id}`;
 
-      expect(await lerEAlterar()).toEqual([]);
-    });
-
-    it('a identidade não passa para a transação seguinte na mesma conexão', async () => {
-      const lerConexao = trecho`select pg_backend_pid() as pid,
-        current_setting('request.jwt.claims', true) as identidade,
-        current_setting('app.request_id', true) as chamada`;
-      const [durante] = await comoUsuario(como(ana), (tx) => tx.execute(lerConexao), banco);
-      const [depois] = await banco.transaction((tx) => tx.execute(lerConexao));
-
-      expect(durante.identidade).toContain(ana.id);
-      expect(depois.pid).toBe(durante.pid);
-      expect(depois.identidade).toBeFalsy();
-      expect(durante.chamada).toBeTruthy();
-      expect(depois.chamada).toBeFalsy();
-      expect(await banco.transaction((tx) => tx.select().from(profiles))).toEqual([]);
-    });
-
-    it('depois de um erro, tudo é desfeito e a identidade também some', async () => {
-      const falha = comoUsuario(
-        como(ana),
-        async (tx) => {
-          const alteradas = await tx.update(profiles).set({ nome: 'Pela Metade' }).returning();
-          expect(alteradas).toHaveLength(1);
-          throw new Error('falha no meio');
-        },
-        banco,
-      );
-
-      await expect(falha).rejects.toThrow('falha no meio');
-      expect(await nomeNoBanco(ana)).not.toBe('Pela Metade');
-      expect(await banco.select().from(profiles)).toEqual([]);
+      expect(await lerPerfil(caio)).toEqual([]);
+      await expect(mudarNome(caio, 'De Novo')).rejects.toMatchObject({ codigo: 'sessao_nao_aprovada' });
     });
 
     it('chamadas simultâneas de pessoas diferentes não se misturam', async () => {
       const varias = criarBanco(inject('backendUrl'), { max: 3 });
       try {
         const pessoas = Array.from({ length: 30 }, (_, i) => (i % 2 ? ana : bruno));
-        const lidas = await Promise.all(
-          pessoas.map((pessoa) =>
-            comoUsuario(como(pessoa), (tx) => tx.select().from(profiles), varias),
-          ),
-        );
-        expect(lidas.map((linhas) => linhas.map((linha) => linha.authUserId))).toEqual(
-          pessoas.map((pessoa) => [pessoa.id]),
-        );
+        const lidas = await Promise.all(pessoas.map((pessoa) => lerPerfil(pessoa, {}, varias)));
+
+        expect(lidas).toEqual(pessoas.map(({ id }) => [{ authUserId: id }]));
       } finally {
         await varias.$client.end();
       }
     });
+  });
 
+  // Mesmo com um erro no nosso código, o usuário do banco limita o estrago.
+  describe('no banco, sem passar pelo repositório', () => {
     it.each(['postgres', 'service_role', 'authenticated', 'supabase_admin'])(
       'não assume o papel %s',
       async (papel) => {
@@ -172,30 +114,17 @@ describe('backend com Drizzle e app_backend', () => {
       },
     );
 
-    it('não se livra do RLS', async () => {
-      await expect(
-        banco.execute(trecho`alter role app_backend bypassrls`),
-      ).rejects.toMatchObject(recusado);
-      await expect(
-        banco.execute(trecho`alter table public.profiles disable row level security`),
-      ).rejects.toMatchObject(recusado);
-      // Com `row_security = off`, o PostgreSQL recusa a consulta em vez de mostrar tudo.
-      await expect(
-        banco.transaction(async (tx) => {
-          await tx.execute(trecho`set local row_security = off`);
-          await tx.select().from(profiles);
-        }),
-      ).rejects.toMatchObject(recusado);
-    });
-
     it('não muda status, não apaga e não alcança o que não foi liberado', async () => {
-      const tentar = (operacao: Parameters<typeof comoUsuario>[1]) =>
-        expect(comoUsuario(como(ana), operacao, banco)).rejects.toMatchObject(recusado);
+      const tentar = (operacao: PromiseLike<unknown>) =>
+        expect(Promise.resolve(operacao)).rejects.toMatchObject(recusado);
 
-      await tentar((tx) => tx.update(profiles).set({ status: 'inativo' }));
-      await tentar((tx) => tx.delete(profiles));
-      await tentar((tx) => tx.select().from(userPrivileges));
-      await tentar((tx) => tx.execute(trecho`select email from auth.users`));
+      await tentar(banco.update(profiles).set({ status: 'inativo' }));
+      await tentar(banco.delete(profiles));
+      await tentar(banco.select().from(userPrivileges));
+      await tentar(banco.select().from(userDevices));
+      await tentar(banco.execute(trecho`select email from auth.users`));
+      await tentar(banco.execute(trecho`alter table public.profiles add column x int`));
+      await tentar(banco.execute(trecho`create table public.x ()`));
     });
   });
 
