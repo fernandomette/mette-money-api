@@ -1,8 +1,4 @@
--- Etapa 02, card #79: leva os ambientes que já existem para as companhias e dá as permissões do backend.
-
--- ---------------------------------------------------------------------------
--- Linhas que já existiam
--- ---------------------------------------------------------------------------
+-- Etapa 02, card #79: leva os ambientes que já existem para as companhias.
 
 -- Uma companhia para cada ambiente, com o mesmo nome. Juntar ambientes na mesma companhia daria a um
 -- administrador acesso a ambientes que ele não alcançava. Não se sabe quem desativou os inativos:
@@ -32,17 +28,3 @@ comment on column public.workspaces.owner_id is
   'Sem uso desde o card #79: quem criou está em created_by. Guardada só como histórico.';
 comment on column public.workspace_members.role is
   'Sem uso desde o card #79: o papel está em company_members. Guardada só como histórico.';
-
--- ---------------------------------------------------------------------------
--- Permissões do backend: só o que o código de hoje usa
--- ---------------------------------------------------------------------------
-
--- Papel, pessoa e companhia do vínculo não entram em nenhuma lista de alteração. Nome e situação da
--- companhia são do Master (painel, card próprio).
-grant select on public.companies to app_backend;
-grant select, insert, update (status, deleted_at, deleted_by, updated_at, updated_by)
-  on public.company_members to app_backend;
-grant insert, update (status, inativado_por, updated_at, updated_by) on public.workspaces to app_backend;
-
--- Saber se quem aceita um convite é Master. Só leitura: `is_admin` continua fora do alcance do backend.
-grant select (auth_user_id, is_admin, deleted_at) on private.user_privileges to app_backend;

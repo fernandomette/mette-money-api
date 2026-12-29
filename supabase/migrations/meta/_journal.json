@@ -85,6 +85,13 @@
       "when": 1798582038413,
       "tag": "20261229220718_papel_na_companhia",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798584099243,
+      "tag": "20261229224139_permissoes_das_companhias",
+      "breakpoints": true
     }
   ]
 }
