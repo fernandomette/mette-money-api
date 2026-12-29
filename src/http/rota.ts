@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import pacote from '../../package.json' with { type: 'json' };
 import { ErroDaApi } from './erros.ts';
 
 /**
  * Transforma uma operação em uma função da Netlify: recebe `Request`, devolve `Response` em JSON.
- * Todo erro passa por aqui, para que nenhum detalhe interno saia na resposta.
+ * Todo erro passa por aqui, para que nenhum detalhe interno saia na resposta. Ele leva a versão no ar,
+ * para quem abre a rota no navegador sem login.
  *
  * O `requestId` é sempre sorteado aqui; o que vier no cabeçalho da chamada é ignorado.
  */
@@ -21,7 +23,7 @@ export function rota(
     } catch (erro) {
       const conhecido = erro instanceof ErroDaApi ? erro : erroInterno(erro, requestId);
       const { status, codigo, message } = conhecido;
-      return responder(status, { erro: { codigo, mensagem: message } }, requestId);
+      return responder(status, { erro: { codigo, mensagem: message }, versao: pacote.version }, requestId);
     }
   };
 }

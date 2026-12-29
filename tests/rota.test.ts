@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import pacote from '../package.json' with { type: 'json' };
 import { validar } from '../src/http/erros.ts';
 import { rota } from '../src/http/rota.ts';
 
@@ -39,6 +40,7 @@ describe('respostas do backend', () => {
     expect(resposta.status).toBe(500);
     expect(await resposta.json()).toEqual({
       erro: { codigo: 'erro_interno', mensagem: 'Não foi possível concluir. Tente de novo.' },
+      versao: pacote.version,
     });
     const registrado = String(log.mock.calls);
     expect(registrado).not.toContain('segredo');

@@ -6,6 +6,7 @@ import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import pacote from '../package.json' with { type: 'json' };
 
 type Funcao = (req: Request) => Promise<Response>;
 
@@ -34,7 +35,10 @@ export async function criarServidor() {
             }),
           )
         : Response.json(
-            { erro: { codigo: 'rota_nao_encontrada', mensagem: 'Rota não encontrada.' } },
+            {
+              erro: { codigo: 'rota_nao_encontrada', mensagem: 'Rota não encontrada.' },
+              versao: pacote.version,
+            },
             { status: 404 },
           );
       res.writeHead(resposta.status, Object.fromEntries(resposta.headers));
