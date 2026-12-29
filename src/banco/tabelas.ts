@@ -4,7 +4,7 @@
 // O teste tests/integracao/tabelas.test.ts compara este arquivo com o banco. O que o Drizzle não
 // descreve (gatilhos, permissões, funções e chave conferida no fim da transação) fica nas migrations.
 //
-// Os motivos de cada regra estão comentados nas migrations dos cards #2, #3, #4, #74 e #5.
+// Os motivos de cada regra estão comentados nas migrations dos cards #2, #3, #4, #74, #5 e #79.
 
 import { sql } from 'drizzle-orm';
 import {
@@ -72,21 +72,34 @@ const chavesDosAutores = (
   );
 
 // ---------------------------------------------------------------------------
-// Card #5: condições das regras de RLS
+// Cards #5 e #79: condições das regras de RLS
 //
-// Quem decide são as funções de `private`, criadas na migration `acesso_aos_ambientes`. O
+// Quem decide são as funções de `private`, na migration `papeis_por_companhia`. O
 // `= any (array(select ...))` faz o PostgreSQL chamá-las uma vez por consulta, e não uma por linha, e
-// ainda usar o índice que começa pelo ambiente.
+// ainda usar o índice que começa pelo ambiente ou pela companhia.
 // ---------------------------------------------------------------------------
 
-/** Ambiente que a pessoa pode usar agora: perfil, vínculo, ambiente, sessão e dispositivo em ordem. */
+/**
+ * Ambiente que a pessoa pode usar agora: todos os da companhia, se for administradora, ou só os
+ * liberados, se for membro. Perfil, vínculos, companhia, ambiente e sessão precisam estar em ordem.
+ */
 const ambienteLiberado = (ambiente: AnyPgColumn) =>
   sql.raw(`${ambiente.name} = any (array(select private.ambientes_liberados()))`);
 
-/** O mesmo, só para quem é admin ou proprietário daquele ambiente. */
+/** O mesmo, só para quem é administrador da companhia do ambiente. */
 const ambienteAdministrado = (ambiente: AnyPgColumn) =>
   sql.raw(
-    `${ambiente.name} = any (array(select private.ambientes_liberados(array['admin', 'proprietario'])))`,
+    `${ambiente.name} = any (array(select private.ambientes_liberados(array['administrador'])))`,
+  );
+
+/** Companhia em que a pessoa participa, com qualquer papel. */
+const companhiaLiberada = (companhia: AnyPgColumn) =>
+  sql.raw(`${companhia.name} = any (array(select private.companhias_liberadas()))`);
+
+/** Companhia em que a pessoa é administradora. */
+const companhiaAdministrada = (companhia: AnyPgColumn) =>
+  sql.raw(
+    `${companhia.name} = any (array(select private.companhias_liberadas(array['administrador'])))`,
   );
 
 /**
@@ -153,6 +166,72 @@ export const userPrivileges = privado
   .enableRLS();
 
 // ---------------------------------------------------------------------------
+// Card #79: companhias (D36)
+// ---------------------------------------------------------------------------
+
+export const companies = pgTable(
+  'companies',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    nome: text().notNull(),
+    status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
+    ...controle,
+  },
+  (t) => [
+    ...chavesDosAutores('companies', t),
+    check('companies_nome_check', sql`btrim(nome) <> '' and char_length(nome) <= 120`),
+    check('companies_status_check', sql`status in ('ativo', 'inativo')`),
+    pgPolicy('backend_le_as_companhias', {
+      for: 'select',
+      to: appBackend,
+      using: sql`${companhiaLiberada(t.id)} and ${naoApagada}`,
+    }),
+  ],
+).enableRLS();
+
+/** Quem participa da companhia. É aqui, e só aqui, que fica o papel da pessoa. */
+export const companyMembers = pgTable(
+  'company_members',
+  {
+    companyId: uuid('company_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    role: text({ enum: ['administrador', 'membro'] }).notNull().default('membro'),
+    status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
+    ...controle,
+  },
+  (t) => [
+    ...chavesDosAutores('company_members', t),
+    primaryKey({ name: 'company_members_pkey', columns: [t.companyId, t.userId] }),
+    foreignKey({
+      name: 'company_members_company_id_fkey',
+      columns: [t.companyId],
+      foreignColumns: [companies.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'company_members_user_id_fkey',
+      columns: [t.userId],
+      foreignColumns: [profiles.authUserId],
+    }).onDelete('restrict'),
+    check('company_members_role_check', sql`role in ('administrador', 'membro')`),
+    check('company_members_status_check', sql`status in ('ativo', 'inativo')`),
+    index('company_members_user_id_idx').on(t.userId),
+    // Administrador vê todos os vínculos da companhia; membro, só o próprio.
+    pgPolicy('backend_le_os_vinculos_da_companhia', {
+      for: 'select',
+      to: appBackend,
+      using: sql`(${companhiaAdministrada(t.companyId)} or user_id = (select auth.uid()) and ${companhiaLiberada(t.companyId)}) and ${naoApagada}`,
+    }),
+    // Pausar ou retirar alguém, inclusive outro administrador, a si mesmo e o último.
+    pgPolicy('backend_administra_os_vinculos_da_companhia', {
+      for: 'update',
+      to: appBackend,
+      using: sql`${companhiaAdministrada(t.companyId)} and deleted_at is null`,
+      withCheck: companhiaAdministrada(t.companyId),
+    }),
+  ],
+).enableRLS();
+
+// ---------------------------------------------------------------------------
 // Card #3: ambientes, membros e convites
 // ---------------------------------------------------------------------------
 
@@ -160,16 +239,18 @@ export const workspaces = pgTable(
   'workspaces',
   {
     id: uuid().primaryKey().defaultRandom(),
+    companyId: uuid('company_id').notNull(),
     nome: text().notNull(),
     tipo: text({ enum: ['familiar'] }).notNull().default('familiar'),
-    ownerId: uuid('owner_id').notNull(),
-    // Com owner_id, aponta para o vínculo de proprietário em `workspace_members`. Essa chave,
-    // `workspaces_owner_e_proprietario`, só é conferida no fim da transação, o que o Drizzle não
-    // descreve: ela existe apenas na migration.
-    ownerRole: text('owner_role').notNull().generatedAlwaysAs(sql`'proprietario'`),
+    /** @deprecated Sem uso desde o card #79. Quem criou está em `createdBy`; o papel, em `companyMembers`. */
+    ownerId: uuid('owner_id'),
     baseCurrency: text('base_currency', { enum: ['BRL', 'USD', 'EUR'] }).notNull().default('BRL'),
     timezone: text().notNull().default('America/Sao_Paulo'),
     status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
+    // Quem inativou e se o ambiente só volta pelo Master. Preenchidos pelo gatilho
+    // `situacao_do_ambiente`, que ignora o valor enviado.
+    inativadoPor: uuid('inativado_por'),
+    inativadoPeloMaster: boolean('inativado_pelo_master').notNull().default(false),
     ...controle,
   },
   (t) => [
@@ -177,6 +258,11 @@ export const workspaces = pgTable(
     foreignKey({
       name: 'workspaces_owner_id_fkey',
       columns: [t.ownerId],
+      foreignColumns: [profiles.authUserId],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'workspaces_inativado_por_fkey',
+      columns: [t.inativadoPor],
       foreignColumns: [profiles.authUserId],
     }).onDelete('restrict'),
     check('workspaces_nome_check', sql`btrim(nome) <> '' and char_length(nome) <= 120`),
@@ -187,19 +273,46 @@ export const workspaces = pgTable(
       sql`timezone ~ '^[A-Za-z_]+(/[A-Za-z_-]+)+$' and (timestamptz '2000-01-01 00:00:00+00' at time zone timezone) is not null`,
     ),
     check('workspaces_status_check', sql`status in ('ativo', 'inativo')`),
+    check(
+      'ativo_sem_inativacao',
+      sql`status = 'inativo' or (inativado_por is null and not inativado_pelo_master)`,
+    ),
+    foreignKey({
+      name: 'workspaces_company_id_fkey',
+      columns: [t.companyId],
+      foreignColumns: [companies.id],
+    }).onDelete('restrict'),
+    index('workspaces_company_id_idx').on(t.companyId),
+    // O administrador também vê a linha do ambiente inativo, para poder reativá-lo. Os dados de dentro
+    // dele continuam bloqueados: nas outras tabelas vale só `ambienteLiberado`.
     pgPolicy('backend_le_os_ambientes', {
       for: 'select',
       to: appBackend,
-      using: sql`${ambienteLiberado(t.id)} and ${naoApagada}`,
+      using: sql`(${ambienteLiberado(t.id)} or ${companhiaAdministrada(t.companyId)}) and ${naoApagada}`,
+    }),
+    pgPolicy('backend_cria_ambientes', {
+      for: 'insert',
+      to: appBackend,
+      withCheck: companhiaAdministrada(t.companyId),
+    }),
+    // Ativar e desativar: só o administrador que criou. O gatilho `situacao_do_ambiente` recusa
+    // reativar o que o Master inativou.
+    pgPolicy('backend_altera_os_ambientes_que_criou', {
+      for: 'update',
+      to: appBackend,
+      using: sql`${companhiaAdministrada(t.companyId)} and created_by = (select auth.uid()) and deleted_at is null`,
+      withCheck: sql`${companhiaAdministrada(t.companyId)} and created_by = (select auth.uid())`,
     }),
   ],
 ).enableRLS();
 
+/** Ambientes liberados para cada membro da companhia. Administrador não precisa de linha aqui. */
 export const workspaceMembers = pgTable(
   'workspace_members',
   {
     workspaceId: uuid('workspace_id').notNull(),
     userId: uuid('user_id').notNull(),
+    /** @deprecated Sem uso desde o card #79. O papel está em `companyMembers`. */
     role: text({ enum: ['membro', 'admin', 'proprietario'] }).notNull().default('membro'),
     status: text({ enum: ['ativo', 'inativo'] }).notNull().default('ativo'),
     ...controle,
@@ -207,7 +320,6 @@ export const workspaceMembers = pgTable(
   (t) => [
     ...chavesDosAutores('workspace_members', t),
     primaryKey({ name: 'workspace_members_pkey', columns: [t.workspaceId, t.userId] }),
-    unique('workspace_members_workspace_id_user_id_role_key').on(t.workspaceId, t.userId, t.role),
     foreignKey({
       name: 'workspace_members_workspace_id_fkey',
       columns: [t.workspaceId],
@@ -220,23 +332,18 @@ export const workspaceMembers = pgTable(
     }).onDelete('restrict'),
     check('workspace_members_role_check', sql`role in ('membro', 'admin', 'proprietario')`),
     check('workspace_members_status_check', sql`status in ('ativo', 'inativo')`),
-    check('proprietario_sempre_ativo', sql`role <> 'proprietario' or status = 'ativo'`),
-    check('proprietario_nunca_apagado', sql`role <> 'proprietario' or deleted_at is null`),
     index('workspace_members_user_id_idx').on(t.userId),
-    uniqueIndex('workspace_members_um_proprietario_idx')
-      .on(t.workspaceId)
-      .where(sql`role = 'proprietario'`),
     pgPolicy('backend_le_os_vinculos', {
       for: 'select',
       to: appBackend,
       using: sql`${ambienteLiberado(t.workspaceId)} and ${naoApagada}`,
     }),
-    // Pausar ou remover alguém. O vínculo do proprietário só muda por transferência de posse.
+    // Tirar um ambiente de um membro ou devolvê-lo.
     pgPolicy('backend_administra_os_vinculos', {
       for: 'update',
       to: appBackend,
-      using: sql`${ambienteAdministrado(t.workspaceId)} and role <> 'proprietario' and deleted_at is null`,
-      withCheck: sql`${ambienteAdministrado(t.workspaceId)} and role <> 'proprietario'`,
+      using: sql`${ambienteAdministrado(t.workspaceId)} and deleted_at is null`,
+      withCheck: ambienteAdministrado(t.workspaceId),
     }),
   ],
 ).enableRLS();

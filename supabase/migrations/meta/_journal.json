@@ -50,6 +50,27 @@
       "when": 1798488351553,
       "tag": "20261228200551_regras_entre_ambientes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798513790793,
+      "tag": "20261229030950_companhias",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798513791788,
+      "tag": "20261229030951_papeis_por_companhia",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798513856413,
+      "tag": "20261229031056_regras_por_companhia",
+      "breakpoints": true
     }
   ]
 }
