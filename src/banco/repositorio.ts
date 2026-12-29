@@ -94,8 +94,8 @@ export class Repositorio {
   }
 
   /**
-   * Linhas não apagadas do ambiente ou da companhia que está aberta ou, sem isso, da própria pessoa. `travar` segura as linhas
-   * até o fim da transação: use antes de decidir com base no que leu.
+   * Linhas não apagadas do ambiente ou da companhia que está aberta ou, sem isso, da própria pessoa.
+   * `travar` segura as linhas até o fim da transação: use antes de decidir com base no que leu.
    */
   async ler<N extends NomeDaTabela, C extends Coluna<N>>(
     nome: N,
@@ -138,7 +138,10 @@ export class Repositorio {
     return Object.fromEntries(chave.map((parte) => [parte, criada[parte]])) as Partial<Linha<N>>;
   }
 
-  /** Altera as linhas alcançadas pelo filtro e devolve quantas foram. A chave, o ambiente e a companhia não mudam. */
+  /**
+   * Altera as linhas alcançadas pelo filtro e devolve quantas foram. A chave, o ambiente e a companhia
+   * não mudam.
+   */
   async alterar<N extends NomeDaTabela>(nome: N, valores: ParaAlterar<N>, filtro: Filtro<N>) {
     recusarControle(valores);
     const { chave, ambiente, companhia } = REGRAS[nome];
