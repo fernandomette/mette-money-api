@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import sair from '../../netlify/functions/sair.ts';
 import verificacao from '../../netlify/functions/verificacao.ts';
 import { aprovarSessao, conectarAoBanco } from './apoio/banco';
@@ -72,6 +72,31 @@ describe('dispositivos e segurança', () => {
     // Sair de novo com o mesmo token é recusado; o outro aparelho continua.
     expect((await chamarSair(celular)).status).toBe(401);
     expect((await comToken(computador, verificacao, 'GET')).status).toBe(200);
+  });
+
+  it('se o serviço de login falhar no meio, a liberação já foi encerrada e tentar de novo termina', async () => {
+    const sessao = await entrarComo(ana);
+    const id = await sessionIdDoToken(sessao);
+    await aprovarSessao(sql, ana.id, id);
+    const buscar = globalThis.fetch;
+    const falha = vi.spyOn(globalThis, 'fetch').mockImplementation(async (alvo, opcoes) =>
+      String(alvo instanceof Request ? alvo.url : alvo).includes('/logout')
+        ? new Response('{}', { status: 500 })
+        : buscar(alvo, opcoes),
+    );
+    try {
+      const resposta = await chamarSair(sessao);
+      expect(resposta.status).toBe(503);
+      expect(await resposta.json()).toMatchObject({ erro: { codigo: 'login_indisponivel' } });
+    } finally {
+      falha.mockRestore();
+    }
+    const [linha] = await sql`select revoked_at is not null as encerrada from private.device_sessions
+                              where session_id = ${id}`;
+    expect(linha).toEqual({ encerrada: true });
+
+    expect((await chamarSair(sessao)).status).toBe(200);
+    expect((await comToken(sessao, verificacao, 'GET')).status).toBe(401);
   });
 
   it('quem não tem aparelho aprovado ou foi inativado também consegue sair', async () => {
