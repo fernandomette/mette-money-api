@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Mette Money - backend Node com Drizzle, banco de dados (Supabase/PostgreSQL) e RLS",
+  "description": "Mette Money - backend Node com Drizzle, regras de acesso e banco de dados (Supabase/PostgreSQL)",
   "scripts": {
     "dev": "node --env-file=.env scripts/servidor-local.ts",
     "db:start": "supabase start",

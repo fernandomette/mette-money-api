@@ -125,15 +125,15 @@ Objetivo: nada no PR expõe dados, credenciais ou abre brecha de acesso. Em sist
 
 > Desde 28/12/2026 valem as decisões D33 a D35 da especificação: dados só pelo backend com Drizzle, operações críticas em transação (no lugar de RPC) e nenhum `DELETE`. A base chega nos cards mette-money-api#73 e mette-money-api#74. PR anterior a eles não reprova por falta do que eles criam.
 >
-> Desde 29/12/2026 vale também D38: as regras ficam no código do backend, sem gatilhos, funções SQL nem RLS. Os gatilhos e as regras de RLS já existentes saem em um PR de base: até ele entrar, PR nenhum os retira por partes.
+> Desde 29/12/2026 vale também D38: as regras ficam no código do backend, sem gatilhos, funções SQL nem RLS. As que existiam saíram do banco no PR de base.
 
 | ID | Verificação | Tipo | Severidade | Como verificar |
 |---|---|---|---|---|
 | E4.10 | Nenhum gatilho, função SQL, RPC ou regra de RLS nova: a regra fica no código (D38) | AUTO | BLOQUEANTE | Procurar `create (or replace )?(function\|trigger\|policy)\|pgPolicy` nas linhas adicionadas |
-| E4.11 | Acesso negado por padrão: rota e regra só chegam ao banco pelo repositório, que exige o contexto e filtra por companhia e ambiente (D38) | AUTO+MANUAL | BLOQUEANTE | Procurar uso do Drizzle ou de `tabelas.ts` fora do repositório |
+| E4.11 | Acesso negado por padrão: rota e regra só chegam ao banco pelo repositório, que exige o contexto e filtra por companhia e ambiente (D38) | AUTO+MANUAL | BLOQUEANTE | `tests/arquitetura.test.ts` passa e não foi afrouxado; método novo do repositório aplica o mesmo filtro |
 | E4.12 | O backend valida vínculo ativo, status do usuário, da companhia e do ambiente, e dispositivo aprovado, em um lugar só (D36, D38) | MANUAL | BLOQUEANTE | Ler a conferência de acesso e quem a usa |
-| E4.13 | `workspace_id` nunca é aceito do payload sem validação; identidade vem do login conferido pelo backend, que a informa ao banco dentro da transação | MANUAL | BLOQUEANTE | Ler as rotas e transações alteradas; `user_id` e `session_id` saem do mesmo token |
-| E4.14 | SQL à mão só para permissões do `app_backend` e para retirar regras antigas (D38) | AUTO+MANUAL | BLOQUEANTE | Ler as migrations criadas com `--custom` |
+| E4.13 | `workspace_id` nunca é aceito do payload sem validação; identidade vem do login conferido pelo backend | MANUAL | BLOQUEANTE | A rota abre o ambiente com `noAmbiente`? `user_id` e `session_id` saem do mesmo token |
+| E4.14 | SQL à mão só para permissões do `app_backend` (D38) | AUTO+MANUAL | BLOQUEANTE | Ler as migrations criadas com `--custom` |
 | E4.15 | Nenhuma view com regra de acesso ou de negócio (D38) | AUTO | BLOQUEANTE | Procurar `create .*view` |
 | E4.16 | Chaves estrangeiras compostas `(workspace_id, id)` em relações entre entidades do ambiente | MANUAL | IMPORTANTE | Ler `REFERENCES` |
 | E4.17 | Teste de **acesso cruzado** para o que mudou: usuário do ambiente A não lê/escreve no ambiente B; sessão sem dispositivo aprovado não lê nada | SEMI | BLOQUEANTE | Existe teste novo em `tests/integracao/` cobrindo isso? |

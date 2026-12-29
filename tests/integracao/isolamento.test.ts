@@ -1,21 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { z } from 'zod';
 import { type Identidade, identificar } from '../../src/autenticacao.ts';
-import { comoUsuario } from '../../src/banco/como-usuario.ts';
 import { type Banco, criarBanco } from '../../src/banco/conexao.ts';
-import { profiles, workspaceMembers, workspaces } from '../../src/banco/tabelas.ts';
+import { comoUsuario, noAmbiente, type Repositorio } from '../../src/banco/repositorio.ts';
 import { validar } from '../../src/http/erros.ts';
 import { rota } from '../../src/http/rota.ts';
-import { aprovarSessao, conectarAoBanco, sessaoAprovada } from './apoio/banco';
-import {
-  clienteDeArquivos,
-  clienteDoApp,
-  criarUsuarioFicticio,
-  entrarComo,
-  type UsuarioFicticio,
-} from './apoio/usuarios';
+import { mudarStatusDoMembro, removerMembro } from '../../src/regras/membros.ts';
+import { aprovarSessao, conectarAoBanco, criarAmbiente, criarPessoa } from './apoio/banco';
+import { clienteDeArquivos, clienteDoApp, criarUsuarioFicticio, entrarComo } from './apoio/usuarios';
 
 const PERMISSAO_NEGADA = '42501';
 const SCHEMA_NAO_EXPOSTO = 'PGRST106';
@@ -23,42 +16,38 @@ const SCHEMA_NAO_EXPOSTO = 'PGRST106';
 type Cliente = ReturnType<typeof clienteDoApp>;
 
 // T01: a Ana, com login verdadeiro e sessão aprovada, tenta alcançar o ambiente do Bruno.
+// Casa é da Ana e Sítio, do Bruno. Caio é membro dos dois; Davi, admin da Casa; Mia, Master global sem
+// vínculo; Fábio foi removido da Casa.
 describe('isolamento entre ambientes', () => {
-  const casa = randomUUID();
-  const sitio = randomUUID();
+  let casa: string;
+  let sitio: string;
   let admin: ReturnType<typeof conectarAoBanco>;
   let banco: Banco;
-  let ana: UsuarioFicticio;
-  let bruno: UsuarioFicticio;
-  let caio: UsuarioFicticio;
   let app: Cliente;
   let token: string;
-  let dispositivo: string;
-  let comoAna: Identidade;
-  let comoBruno: Identidade;
+  let ana: Identidade;
+  let bruno: Identidade;
+  let caio: Identidade;
+  let davi: Identidade;
+  let mia: Identidade;
+  let fabio: Identidade;
 
   beforeAll(async () => {
     admin = conectarAoBanco();
     banco = criarBanco(inject('backendUrl'), { max: 1 });
-    [ana, bruno, caio] = await Promise.all([
-      criarUsuarioFicticio(),
-      criarUsuarioFicticio(),
-      criarUsuarioFicticio(),
-    ]);
-    await admin.begin(async (tx) => {
-      await tx`insert into public.profiles (auth_user_id, nome) values
-        (${ana.id}, 'Ana Fictícia'), (${bruno.id}, 'Bruno Fictício'), (${caio.id}, 'Caio Fictício')`;
-      await tx`insert into public.workspaces (id, nome, owner_id) values
-        (${casa}, 'Casa Fictícia', ${ana.id}), (${sitio}, 'Sítio Fictício', ${bruno.id})`;
-      await tx`insert into public.workspace_members (workspace_id, user_id, role) values
-        (${casa}, ${ana.id}, 'proprietario'), (${sitio}, ${bruno.id}, 'proprietario'),
-        (${casa}, ${caio.id}, 'membro'), (${sitio}, ${caio.id}, 'membro')`;
-    });
-    app = await entrarComo(ana);
+    const usuarioAna = await criarUsuarioFicticio();
+    await admin`insert into public.profiles (auth_user_id, nome) values (${usuarioAna.id}, 'Ana Fictícia')`;
+    app = await entrarComo(usuarioAna);
     token = (await app.auth.getSession()).data.session!.access_token;
-    comoAna = await identificar(chamada(casa), randomUUID());
-    dispositivo = await aprovarSessao(admin, ana.id, comoAna.sessaoId);
-    comoBruno = await sessaoAprovada(admin, bruno.id);
+    ana = await identificar(chamada(randomUUID()), randomUUID());
+    await aprovarSessao(admin, ana.usuarioId, ana.sessaoId);
+    [bruno, caio, davi, mia, fabio] = await Promise.all(
+      Array.from({ length: 5 }, () => criarPessoa(admin)),
+    );
+    casa = await criarAmbiente(admin, ana, [[caio, 'membro'], [davi, 'admin'], [fabio, 'membro']]);
+    sitio = await criarAmbiente(admin, bruno, [[caio, 'membro']], 'Sítio Fictício');
+    await admin`insert into private.user_privileges (auth_user_id, is_admin) values (${mia.usuarioId}, true)`;
+    await admin`update public.workspace_members set deleted_at = now() where user_id = ${fabio.usuarioId}`;
   });
 
   afterAll(async () => {
@@ -71,168 +60,217 @@ describe('isolamento entre ambientes', () => {
       headers: { authorization: `Bearer ${token}` },
     });
 
-  // Ainda não existe rota de ambiente. Esta usa as mesmas peças das próximas e, de propósito, não
-  // confere o vínculo: quem precisa segurar aqui é o banco.
+  // Ainda não existe rota de ambiente. Esta usa as mesmas peças das próximas.
   const pedirAmbiente = async (ambiente: string) => {
     const resposta = await rota('GET', async (req, requestId) => {
-      const identidade = await identificar(req, requestId);
+      const quem = await identificar(req, requestId);
       const { workspace_id } = validar(
         z.strictObject({ workspace_id: z.uuid() }),
         Object.fromEntries(new URL(req.url).searchParams),
       );
-      return comoUsuario(
-        identidade,
-        async (tx) => ({
-          ambientes: await tx
-            .select({ nome: workspaces.nome })
-            .from(workspaces)
-            .where(eq(workspaces.id, workspace_id)),
-          vinculos: (
-            await tx
-              .select()
-              .from(workspaceMembers)
-              .where(eq(workspaceMembers.workspaceId, workspace_id))
-          ).length,
+      return noAmbiente(
+        quem,
+        workspace_id,
+        async (repositorio) => ({
+          ambientes: await repositorio.ler('workspaces', ['nome']),
+          vinculos: (await repositorio.ler('workspaceMembers', ['userId'])).length,
         }),
         banco,
       );
     })(chamada(ambiente));
-    expect(resposta.status).toBe(200);
-    return resposta.json();
+    return { status: resposta.status, corpo: await resposta.json() };
   };
 
-  const semFiltro = (identidade: Identidade) =>
-    comoUsuario(
-      identidade,
-      async (tx) => ({
-        ambientes: (await tx.select().from(workspaces)).map((linha) => linha.id),
-        vinculos: (await tx.select().from(workspaceMembers)).map((linha) => linha.workspaceId),
-        perfis: (await tx.select().from(profiles)).map((linha) => linha.authUserId),
-      }),
-      banco,
-    );
-
-  const vinculosDoSitio = () =>
-    admin`select user_id, role, status, deleted_at from public.workspace_members
-          where workspace_id = ${sitio} order by user_id`;
+  const nomes = () => new Map([[casa, 'casa'], [sitio, 'sitio']]);
+  const meus = async (quem: Identidade) =>
+    (await comoUsuario(quem, (repositorio) => repositorio.meusAmbientes(), { conexao: banco }))
+      .map(({ id }) => nomes().get(id))
+      .sort();
+  /** Os ambientes que a pessoa consegue abrir, tentando os dois. */
+  const abre = async (quem: Identidade) => {
+    const abertos: (string | undefined)[] = [];
+    for (const [id, nome] of nomes()) {
+      try {
+        await noAmbiente(quem, id, async () => abertos.push(nome), banco);
+      } catch (erro) {
+        expect(erro).toMatchObject({
+          codigo: expect.stringMatching(/^(ambiente_nao_encontrado|sessao_nao_aprovada|conta_inativa)$/),
+        });
+      }
+    }
+    return abertos.sort();
+  };
+  const linhas = (ambiente: string) =>
+    admin`select * from public.workspace_members where workspace_id = ${ambiente} order by user_id`;
 
   describe('pelo backend', () => {
-    it('trocar o workspace_id pelo de Bruno não devolve nada', async () => {
+    it('trocar o workspace_id pelo de Bruno responde como se ele não existisse', async () => {
       expect(await pedirAmbiente(casa)).toEqual({
-        ambientes: [{ nome: 'Casa Fictícia' }],
-        vinculos: 2,
+        status: 200,
+        corpo: { ambientes: [{ nome: 'Casa Fictícia' }], vinculos: 3 },
       });
-      const nada = { ambientes: [], vinculos: 0 };
-      expect(await pedirAmbiente(sitio)).toEqual(nada);
-      // Igual a um ambiente que não existe: a resposta não revela que o de Bruno existe.
-      expect(await pedirAmbiente(randomUUID())).toEqual(nada);
+      const doBruno = await pedirAmbiente(sitio);
+      expect(doBruno).toMatchObject({ status: 404, corpo: { erro: { codigo: 'ambiente_nao_encontrado' } } });
+      expect(await pedirAmbiente(randomUUID())).toEqual(doBruno);
     });
 
-    it('sem nenhum filtro, a consulta só traz o ambiente e o perfil de quem pediu', async () => {
-      expect(await semFiltro(comoAna)).toEqual({
-        ambientes: [casa],
-        vinculos: [casa, casa],
-        perfis: [ana.id],
-      });
+    it('cada pessoa só alcança os próprios ambientes', async () => {
+      const esperado: [Identidade, string[]][] = [
+        [ana, ['casa']],
+        [bruno, ['sitio']],
+        [caio, ['casa', 'sitio']],
+        [davi, ['casa']],
+        [mia, []],
+        [fabio, []],
+      ];
+      for (const [pessoa, ambientes] of esperado) {
+        expect(await meus(pessoa)).toEqual(ambientes);
+        expect(await abre(pessoa)).toEqual(ambientes);
+      }
     });
 
-    it('Ana não altera, não apaga e não cria nada no ambiente de Bruno', async () => {
-      const antes = await vinculosDoSitio();
-      const alteradas = await comoUsuario(
-        comoAna,
-        async (tx) => [
-          ...(await tx
-            .update(workspaceMembers)
-            .set({ status: 'inativo' })
-            .where(eq(workspaceMembers.workspaceId, sitio))
-            .returning()),
-          ...(await tx
-            .update(workspaceMembers)
-            .set({ deletedAt: new Date() })
-            .where(eq(workspaceMembers.workspaceId, sitio))
-            .returning()),
-        ],
-        banco,
+    // Cada caso muda uma condição, confere e desfaz.
+    const mudar = async (tabela: string, coluna: string, valor: string, onde: string, id: string) => {
+      const alterar = (novo: string) =>
+        admin.unsafe(`update ${tabela} set ${coluna} = ${novo} where ${onde}`, [id]);
+      const [{ antes }] = await admin.unsafe(
+        `select quote_nullable(${coluna}) as antes from ${tabela} where ${onde}`,
+        [id],
       );
-      expect(alteradas).toEqual([]);
-
-      const criar = comoUsuario(
-        comoAna,
-        (tx) =>
-          tx.insert(workspaceMembers).values({ workspaceId: sitio, userId: ana.id, role: 'admin' }),
-        banco,
-      );
-      await expect(criar).rejects.toMatchObject({ cause: { code: PERMISSAO_NEGADA } });
-      expect([...(await vinculosDoSitio())]).toEqual([...antes]);
+      await alterar(valor);
+      return () => alterar(antes);
+    };
+    it.each([
+      ['vínculo inativo bloqueia só aquele ambiente', 'public.workspace_members', 'status', `'inativo'`, ['sitio']],
+      ['vínculo apagado bloqueia só aquele ambiente', 'public.workspace_members', 'deleted_at', 'now()', ['sitio']],
+      ['ambiente inativo bloqueia', 'public.workspaces', 'status', `'inativo'`, ['sitio']],
+      ['ambiente apagado bloqueia', 'public.workspaces', 'deleted_at', 'now()', ['sitio']],
+      ['perfil inativo bloqueia tudo', 'public.profiles', 'status', `'inativo'`, []],
+      ['perfil apagado bloqueia tudo', 'public.profiles', 'deleted_at', 'now()', []],
+      ['sessão encerrada bloqueia tudo', 'private.device_sessions', 'revoked_at', 'now()', []],
+      ['aprovação vencida bloqueia tudo', 'private.device_sessions', 'expires_at', `created_at + interval '1 microsecond'`, []],
+      ['dispositivo revogado bloqueia tudo', 'private.user_devices', 'revoked_at', 'now()', []],
+      ['dispositivo não verificado bloqueia tudo', 'private.user_devices', 'verified_at', 'null', []],
+    ])('%s', async (_, tabela, coluna, valor, sobram) => {
+      const onde: Record<string, [string, string]> = {
+        'public.workspace_members': [`user_id = '${caio.usuarioId}' and workspace_id = $1`, casa],
+        'public.workspaces': ['id = $1', casa],
+        'public.profiles': ['auth_user_id = $1', caio.usuarioId],
+        'private.device_sessions': ['session_id = $1', caio.sessaoId],
+        'private.user_devices': ['user_id = $1', caio.usuarioId],
+      };
+      expect(await abre(caio)).toEqual(['casa', 'sitio']);
+      const desfazer = await mudar(tabela, coluna, valor, ...onde[tabela]);
+      try {
+        expect(await abre(caio)).toEqual(sobram);
+        if (coluna !== 'status' || tabela !== 'public.profiles') expect(await meus(caio)).toEqual(sobram);
+        // Os outros membros só perdem o acesso se o próprio ambiente parou.
+        expect(await abre(ana)).toEqual(tabela === 'public.workspaces' ? [] : ['casa']);
+      } finally {
+        await desfazer();
+      }
+      expect(await abre(caio)).toEqual(['casa', 'sitio']);
     });
 
     // T03: a senha certa não basta.
-    it('outro login da Ana, sem dispositivo aprovado, só lê o próprio perfil', async () => {
-      const semAprovacao = { ...comoAna, sessaoId: randomUUID() };
-      const comSessaoDeBruno = { ...comoAna, sessaoId: comoBruno.sessaoId };
+    it('outro login, sem dispositivo aprovado, só lê o próprio perfil e não grava', async () => {
+      const semAprovacao = { ...ana, sessaoId: randomUUID() };
+      const comSessaoDeBruno = { ...ana, sessaoId: bruno.sessaoId };
 
-      for (const identidade of [semAprovacao, comSessaoDeBruno]) {
-        expect(await semFiltro(identidade)).toEqual({
-          ambientes: [],
-          vinculos: [],
-          perfis: [ana.id],
-        });
+      for (const quem of [semAprovacao, comSessaoDeBruno]) {
+        expect(await meus(quem)).toEqual([]);
+        expect(await abre(quem)).toEqual([]);
+        const perfis = await comoUsuario(quem, (r) => r.ler('profiles', ['authUserId']), { conexao: banco });
+        expect(perfis).toEqual([{ authUserId: ana.usuarioId }]);
+        await expect(
+          comoUsuario(quem, (r) => r.alterar('profiles', { nome: 'Outro' }, {}), { conexao: banco }),
+        ).rejects.toMatchObject({ codigo: 'sessao_nao_aprovada' });
       }
     });
 
-    // T04: vale já na chamada seguinte, com o mesmo token.
-    it('revogar o dispositivo bloqueia a chamada seguinte', async () => {
-      await admin`update private.user_devices set revoked_at = now() where id = ${dispositivo}`;
-      try {
-        expect(await pedirAmbiente(casa)).toEqual({ ambientes: [], vinculos: 0 });
-      } finally {
-        await admin`update private.user_devices set revoked_at = null where id = ${dispositivo}`;
-      }
-      expect(await pedirAmbiente(casa)).toMatchObject({ vinculos: 2 });
+    it('nenhum filtro faz a consulta sair do ambiente aberto', async () => {
+      const tentar = <T>(operacao: (repositorio: Repositorio) => Promise<T>) =>
+        noAmbiente(ana, casa, operacao, banco);
+      const antes = await linhas(sitio);
+      const deFora = { workspaceId: sitio };
+
+      expect(await tentar((r) => r.ler('workspaceMembers', ['userId'], deFora))).toEqual([]);
+      expect(await tentar((r) => r.ler('workspaces', ['nome'], { id: sitio }))).toEqual([]);
+      expect(await tentar((r) => r.ler('workspaceInvitations', ['id'], deFora))).toEqual([]);
+      expect(await tentar((r) => r.alterar('workspaceMembers', { status: 'inativo' }, deFora))).toBe(0);
+      expect(await tentar((r) => r.apagar('workspaceMembers', deFora))).toBe(0);
+      expect(await tentar((r) => r.alterar('workspaceMembers', { status: 'ativo' }, { userId: bruno.usuarioId }))).toBe(0);
+      // Tabela da pessoa não é alcançada de dentro de um ambiente, nem a do ambiente fora dele.
+      await expect(tentar((r) => r.ler('deviceSessions', ['id']))).rejects.toThrow('não pode ser alcançada');
+      await expect(
+        comoUsuario(ana, (r) => r.ler('workspaceMembers', ['userId']), { conexao: banco }),
+      ).rejects.toThrow('não pode ser alcançada');
+      // Um valor que faltou não vira "sem filtro".
+      await expect(
+        tentar((r) => r.apagar('workspaceMembers', { userId: undefined })),
+      ).rejects.toThrow('sem valor');
+
+      expect([...(await linhas(sitio))]).toEqual([...antes]);
+    });
+
+    it('linha criada fica no ambiente aberto, mesmo se os valores pedirem outro', async () => {
+      const novo = await criarPessoa(admin);
+      await noAmbiente(
+        ana,
+        casa,
+        (r) => r.criar('workspaceMembers', { workspaceId: sitio, userId: novo.usuarioId }),
+        banco,
+      );
+
+      expect(await meus(novo)).toEqual(['casa']);
     });
   });
 
-  describe('exclusão lógica', () => {
-    it('apagar com filtro e retorno funciona, e a linha some das próximas consultas', async () => {
-      const filtro = and(
-        eq(workspaceMembers.workspaceId, sitio),
-        eq(workspaceMembers.userId, caio.id),
-      );
-      const [apagadas, naMesmaTransacao] = await comoUsuario(
-        comoBruno,
-        async (tx) => [
-          await tx
-            .update(workspaceMembers)
-            .set({ deletedAt: new Date('2000-01-01') })
-            .where(filtro)
-            .returning(),
-          await tx.select().from(workspaceMembers).where(filtro),
-        ],
-        banco,
-      );
-      expect(apagadas).toHaveLength(1);
-      // Documentado no AGENTS.md: só quem apagou, e só até o fim da transação, ainda vê a linha.
-      expect(naMesmaTransacao).toHaveLength(1);
+  describe('administrar pessoas do ambiente', () => {
+    const pausar = (quem: Identidade, ambiente: string, alvo: Identidade) =>
+      noAmbiente(quem, ambiente, (r) => mudarStatusDoMembro(r, alvo.usuarioId, 'inativo'), banco);
+    const remover = (quem: Identidade, ambiente: string, alvo: Identidade) =>
+      noAmbiente(quem, ambiente, (r) => removerMembro(r, alvo.usuarioId), banco);
 
-      const [depois, restauradas] = await comoUsuario(
-        comoBruno,
-        async (tx) => [
-          await tx.select().from(workspaceMembers),
-          await tx.update(workspaceMembers).set({ deletedAt: null }).where(filtro).returning(),
-        ],
-        banco,
-      );
-      expect(depois.map((linha) => linha.userId)).toEqual([bruno.id]);
-      expect(restauradas).toEqual([]);
+    it('membro comum, Master sem vínculo e quem é de fora não mudam nada', async () => {
+      const antes = [...(await linhas(casa)), ...(await linhas(sitio))];
 
-      const [linha] = await admin`
-        select deleted_by, deleted_at > now() - interval '1 minute' as agora
-        from public.workspace_members where workspace_id = ${sitio} and user_id = ${caio.id}`;
-      expect(linha).toEqual({ deleted_by: bruno.id, agora: true });
-      const registros = await admin`
-        select acao, actor_id, depois ->> 'workspace_id' as ambiente from private.audit_logs
-        where entidade_id = ${`${sitio}/${caio.id}`} and acao <> 'criar'`;
-      expect([...registros]).toEqual([{ acao: 'apagar', actor_id: bruno.id, ambiente: sitio }]);
+      for (const acao of [pausar, remover]) {
+        await expect(acao(caio, casa, davi)).rejects.toMatchObject({ codigo: 'sem_permissao' });
+        await expect(acao(mia, casa, caio)).rejects.toMatchObject({ codigo: 'ambiente_nao_encontrado' });
+        await expect(acao(ana, sitio, caio)).rejects.toMatchObject({ codigo: 'ambiente_nao_encontrado' });
+        // Bruno existe, mas não na Casa.
+        await expect(acao(ana, casa, bruno)).rejects.toMatchObject({ codigo: 'membro_nao_encontrado' });
+        await expect(acao(davi, casa, ana)).rejects.toMatchObject({ codigo: 'membro_proprietario' });
+        await expect(acao(ana, casa, ana)).rejects.toMatchObject({ codigo: 'membro_proprietario' });
+        // Ninguém pausa nem remove a si mesmo.
+        await expect(acao(davi, casa, davi)).rejects.toMatchObject({ codigo: 'proprio_vinculo' });
+        const emMaiusculas = { ...davi, usuarioId: davi.usuarioId.toUpperCase() };
+        await expect(acao(davi, casa, emMaiusculas)).rejects.toMatchObject({ codigo: 'proprio_vinculo' });
+        // Quem já foi removido não é alterado nem volta.
+        await expect(acao(ana, casa, fabio)).rejects.toMatchObject({ codigo: 'membro_nao_encontrado' });
+      }
+
+      expect([...(await linhas(casa)), ...(await linhas(sitio))]).toEqual(antes);
+    });
+
+    it('admin pausa, reativa e remove um membro, só no próprio ambiente', async () => {
+      const novo = await criarPessoa(admin);
+      for (const ambiente of [casa, sitio]) {
+        await admin`insert into public.workspace_members (workspace_id, user_id)
+                    values (${ambiente}, ${novo.usuarioId})`;
+      }
+
+      await pausar(davi, casa, novo);
+      expect(await abre(novo)).toEqual(['sitio']);
+      await noAmbiente(davi, casa, (r) => mudarStatusDoMembro(r, novo.usuarioId, 'ativo'), banco);
+      expect(await abre(novo)).toEqual(['casa', 'sitio']);
+      await remover(davi, casa, novo);
+      expect(await abre(novo)).toEqual(['sitio']);
+
+      const [linha] = await admin`select deleted_by from public.workspace_members
+                                  where workspace_id = ${casa} and user_id = ${novo.usuarioId}`;
+      expect(linha).toEqual({ deleted_by: davi.usuarioId });
     });
   });
 
@@ -263,21 +301,6 @@ describe('isolamento entre ambientes', () => {
               schema === 'public' ? PERMISSAO_NEGADA : SCHEMA_NAO_EXPOSTO,
             );
           }
-        }
-      }
-    });
-
-    it('nenhuma função do projeto é chamada', async () => {
-      const funcoes = await admin<{ nome: string }[]>`
-        select proname as nome from pg_proc
-        where pronamespace in ('public'::regnamespace, 'private'::regnamespace)`;
-      expect(funcoes.length).toBeGreaterThan(0);
-
-      for (const cliente of clientes()) {
-        for (const { nome } of funcoes) {
-          expect((await cliente.rpc(nome)).error?.code, nome).toBe('PGRST202');
-          const { error } = await cliente.schema('private').rpc(nome);
-          expect(error?.code, nome).toBe(SCHEMA_NAO_EXPOSTO);
         }
       }
     });

@@ -33,7 +33,7 @@ Firebase e Firebird não fazem parte do projeto.
 ## Regras no código, não no banco (D38)
 
 - As tabelas são descritas em `src/banco/tabelas.ts` e o Drizzle Kit gera a migration.
-- **Nada de regra no banco:** sem gatilho, sem função SQL, sem `pgPolicy`/RLS. O detalhe e a transição estão no `AGENTS.md`, em "Acesso a dados".
+- **Nada de regra no banco:** sem gatilho, sem função SQL, sem `pgPolicy`/RLS. O detalhe está no `AGENTS.md`, em "Acesso a dados".
 - `created_*`, `updated_*` e `deleted_*` são preenchidos pelo código, com o Drizzle, nunca por gatilho.
 - Nada é apagado de verdade: excluir é preencher `deleted_at` e `deleted_by`. `status = 'inativo'` é pausar.
 

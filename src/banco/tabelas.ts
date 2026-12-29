@@ -2,9 +2,10 @@
 // `npm run db:generate -- --name <nome>` e revise o SQL gerado antes de aplicar.
 //
 // O teste tests/integracao/tabelas.test.ts compara este arquivo com o banco. O que o Drizzle não
-// descreve (gatilhos, permissões, funções e chave conferida no fim da transação) fica nas migrations.
+// descreve (permissões e chave conferida no fim da transação) fica nas migrations.
 //
-// Os motivos de cada regra estão comentados nas migrations dos cards #2, #3, #4, #74 e #5.
+// Aqui só há estrutura (D38): permissão, filtro, autoria e auditoria ficam em `repositorio.ts`. Os
+// motivos de cada restrição estão comentados nas migrations dos cards #2, #3, #4 e #74.
 
 import { sql } from 'drizzle-orm';
 import {
@@ -16,8 +17,6 @@ import {
   index,
   integer,
   jsonb,
-  pgPolicy,
-  pgRole,
   pgSchema,
   pgTable,
   primaryKey,
@@ -27,9 +26,6 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-
-/** Usuário do banco usado pelo backend (D33). Criado em migration, por isso `existing`. */
-export const appBackend = pgRole('app_backend').existing();
 
 export const privado = pgSchema('private');
 
@@ -45,12 +41,14 @@ const criacao = { createdAt: instante('created_at').notNull().defaultNow() };
 
 /**
  * Colunas de toda tabela do projeto (D35), menos os históricos `audit_logs` e `security_events`.
- * Quem preenche as datas de alteração e os três autores são os gatilhos, com o usuário da transação;
- * o backend não os envia. Para apagar, o backend preenche só `deletedAt`.
+ * O Drizzle preenche as datas de criação e de alteração; os autores e a exclusão são do repositório.
  */
 const controle = {
   ...criacao,
-  updatedAt: instante('updated_at').notNull().defaultNow(),
+  updatedAt: instante('updated_at')
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => sql`now()`),
   deletedAt: instante('deleted_at'),
   createdBy: uuid('created_by'),
   updatedBy: uuid('updated_by'),
@@ -70,31 +68,6 @@ const chavesDosAutores = (
       foreignColumns: [perfil],
     }).onDelete('restrict'),
   );
-
-// ---------------------------------------------------------------------------
-// Card #5: condições das regras de RLS
-//
-// Quem decide são as funções de `private`, criadas na migration `acesso_aos_ambientes`. O
-// `= any (array(select ...))` faz o PostgreSQL chamá-las uma vez por consulta, e não uma por linha, e
-// ainda usar o índice que começa pelo ambiente.
-// ---------------------------------------------------------------------------
-
-/** Ambiente que a pessoa pode usar agora: perfil, vínculo, ambiente, sessão e dispositivo em ordem. */
-const ambienteLiberado = (ambiente: AnyPgColumn) =>
-  sql.raw(`${ambiente.name} = any (array(select private.ambientes_liberados()))`);
-
-/** O mesmo, só para quem é admin ou proprietário daquele ambiente. */
-const ambienteAdministrado = (ambiente: AnyPgColumn) =>
-  sql.raw(
-    `${ambiente.name} = any (array(select private.ambientes_liberados(array['admin', 'proprietario'])))`,
-  );
-
-/**
- * Linha apagada some das consultas. A exceção é a que esta mesma transação acabou de apagar: sem ela,
- * o PostgreSQL recusa (42501) o próprio `UPDATE` que preenche `deleted_at`. O gatilho
- * `registrar_autoria` grava `now()`, que é o início da transação, então só ela enxerga a linha.
- */
-const naoApagada = sql`(deleted_at is null or deleted_at = now())`;
 
 // ---------------------------------------------------------------------------
 // Card #2: identidade
@@ -117,21 +90,8 @@ export const profiles = pgTable(
     }).onDelete('restrict'),
     check('profiles_nome_check', sql`btrim(nome) <> '' and char_length(nome) <= 120`),
     check('profiles_status_check', sql`status in ('ativo', 'inativo')`),
-    // A leitura não exige perfil ativo nem sessão aprovada: `comoUsuario` precisa dela para descobrir
-    // que a conta está inativa e recusar, e o cadastro, para o fluxo de aprovar o dispositivo.
-    pgPolicy('backend_le_o_proprio_perfil', {
-      for: 'select',
-      to: appBackend,
-      using: sql`auth_user_id = (select auth.uid()) and deleted_at is null`,
-    }),
-    pgPolicy('backend_altera_o_proprio_perfil_ativo', {
-      for: 'update',
-      to: appBackend,
-      using: sql`auth_user_id = (select auth.uid()) and (select private.sessao_aprovada())`,
-      withCheck: sql`auth_user_id = (select auth.uid()) and (select private.sessao_aprovada())`,
-    }),
   ],
-).enableRLS();
+);
 
 export const userPrivileges = privado
   .table(
@@ -149,8 +109,7 @@ export const userPrivileges = privado
         foreignColumns: [profiles.authUserId],
       }).onDelete('restrict'),
     ],
-  )
-  .enableRLS();
+  );
 
 // ---------------------------------------------------------------------------
 // Card #3: ambientes, membros e convites
@@ -187,13 +146,8 @@ export const workspaces = pgTable(
       sql`timezone ~ '^[A-Za-z_]+(/[A-Za-z_-]+)+$' and (timestamptz '2000-01-01 00:00:00+00' at time zone timezone) is not null`,
     ),
     check('workspaces_status_check', sql`status in ('ativo', 'inativo')`),
-    pgPolicy('backend_le_os_ambientes', {
-      for: 'select',
-      to: appBackend,
-      using: sql`${ambienteLiberado(t.id)} and ${naoApagada}`,
-    }),
   ],
-).enableRLS();
+);
 
 export const workspaceMembers = pgTable(
   'workspace_members',
@@ -226,20 +180,8 @@ export const workspaceMembers = pgTable(
     uniqueIndex('workspace_members_um_proprietario_idx')
       .on(t.workspaceId)
       .where(sql`role = 'proprietario'`),
-    pgPolicy('backend_le_os_vinculos', {
-      for: 'select',
-      to: appBackend,
-      using: sql`${ambienteLiberado(t.workspaceId)} and ${naoApagada}`,
-    }),
-    // Pausar ou remover alguém. O vínculo do proprietário só muda por transferência de posse.
-    pgPolicy('backend_administra_os_vinculos', {
-      for: 'update',
-      to: appBackend,
-      using: sql`${ambienteAdministrado(t.workspaceId)} and role <> 'proprietario' and deleted_at is null`,
-      withCheck: sql`${ambienteAdministrado(t.workspaceId)} and role <> 'proprietario'`,
-    }),
   ],
-).enableRLS();
+);
 
 const emailNormalizado = sql`email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'`;
 const validadeDeAte7Dias = sql`expires_at > created_at and expires_at <= created_at + interval '168 hours'`;
@@ -279,8 +221,7 @@ export const workspaceInvitations = privado
         .on(t.workspaceId, t.email)
         .where(sql`status = 'pendente' and deleted_at is null`),
     ],
-  )
-  .enableRLS();
+  );
 
 export const workspaceCreationGrants = privado
   .table(
@@ -308,8 +249,7 @@ export const workspaceCreationGrants = privado
       check('consumida_ou_revogada', sql`num_nonnulls(consumed_at, revoked_at) <= 1`),
       check('validade_de_ate_7_dias', validadeDeAte7Dias),
     ],
-  )
-  .enableRLS();
+  );
 
 // ---------------------------------------------------------------------------
 // Card #4: dispositivos e segurança
@@ -352,8 +292,7 @@ export const userDevices = privado
       check('user_devices_credential_hash_check', sql`octet_length(credential_hash) = 32`),
       index('user_devices_user_id_idx').on(t.userId),
     ],
-  )
-  .enableRLS();
+  );
 
 export const deviceSessions = privado
   .table(
@@ -363,7 +302,7 @@ export const deviceSessions = privado
       userId: uuid('user_id').notNull(),
       deviceId: uuid('device_id').notNull(),
       // Id em `auth.sessions`, sem chave estrangeira: a linha continua aqui depois que a pessoa sai da
-      // conta. Quem confere se o login existe e é do mesmo usuário é o gatilho `conferir_sessao`.
+      // conta. O valor vem sempre do login conferido por `identificar`, nunca do que o cliente enviou.
       sessionId: uuid('session_id').notNull(),
       expiresAt: instante('expires_at').notNull().default(sql`now() + interval '720 hours'`),
       revokedAt: instante('revoked_at'),
@@ -387,8 +326,7 @@ export const deviceSessions = privado
         .where(sql`revoked_at is null`),
       index('device_sessions_user_id_device_id_idx').on(t.userId, t.deviceId),
     ],
-  )
-  .enableRLS();
+  );
 
 export const securityChallenges = privado
   .table(
@@ -416,8 +354,7 @@ export const securityChallenges = privado
       check('validade_no_futuro', sql`expires_at > created_at`),
       index('security_challenges_user_id_idx').on(t.userId),
     ],
-  )
-  .enableRLS();
+  );
 
 export const securityEvents = privado
   .table(
@@ -451,20 +388,19 @@ export const securityEvents = privado
       check('security_events_resultado_check', sql`resultado in ('sucesso', 'falha')`),
       index('security_events_actor_id_created_at_idx').on(t.actorId, t.createdAt.desc().nullsFirst()),
     ],
-  )
-  .enableRLS();
+  );
 
 // ---------------------------------------------------------------------------
 // Card #74: auditoria
 // ---------------------------------------------------------------------------
 
-/** Histórico das alterações, gravado só pelo gatilho `auditar`. O backend não escreve aqui. */
+/** Histórico das alterações, gravado só pelo repositório. O backend não lê, não altera e não apaga. */
 export const auditLogs = privado
   .table(
     'audit_logs',
     {
       id: uuid().primaryKey().defaultRandom(),
-      // Vazio quando não há usuário na transação; `db_role` diz então de onde veio a mudança.
+      // Vazio nas linhas antigas, gravadas por gatilho quando não havia usuário na transação.
       actorId: uuid('actor_id'),
       dbRole: text('db_role').notNull(),
       entidade: text().notNull(),
@@ -489,5 +425,4 @@ export const auditLogs = privado
       index('audit_logs_entidade_idx').on(t.entidade, t.entidadeId, t.createdAt),
       index('audit_logs_actor_id_created_at_idx').on(t.actorId, t.createdAt),
     ],
-  )
-  .enableRLS();
+  );

@@ -50,6 +50,20 @@
       "when": 1798488351553,
       "tag": "20261228200551_regras_entre_ambientes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798579945884,
+      "tag": "20261229213225_retira_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798579947975,
+      "tag": "20261229213227_regras_no_codigo",
+      "breakpoints": true
     }
   ]
 }

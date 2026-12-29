@@ -1,12 +1,13 @@
 -- Card #4: dispositivos, sessões liberadas, desafios e eventos de segurança.
 -- Prepara o T03 (sessão sem dispositivo aprovado) e o T29 (código vencido ou repetido), que serão
--- provados nos cards #9 e #8. Aqui: acesso negado, restrições das tabelas e histórico imutável.
+-- provados nos cards #9 e #8. Aqui: acesso negado e restrições das tabelas. Que o backend só inclui no
+-- histórico está em app_backend.test.sql.
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(44);
+select plan(28);
 
 -- Usuários e sessões fictícios. O rollback do fim apaga tudo.
 insert into auth.users (id, email) values
@@ -22,7 +23,7 @@ insert into auth.sessions (id, user_id) values
 -- Dispositivo da Ana, com uma sessão liberada, um desafio e um evento.
 insert into private.user_devices (id, user_id, nome, tipo, browser, credential_hash) values
   ('00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-00000000000a',
-   'Celular Fictício', 'celular', 'Navegador Fictício', private.hash_token('credencial'));
+   'Celular Fictício', 'celular', 'Navegador Fictício', sha256('credencial'));
 insert into private.device_sessions (user_id, device_id, session_id) values
   ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000a1');
 insert into private.security_challenges (user_id, finalidade, code_hash, expires_at) values
@@ -51,12 +52,9 @@ from (values
   ('dispositivo: nome em branco é recusado', '23514', $$ update private.user_devices set nome = ' ' $$),
   ('dispositivo: tipo desconhecido é recusado', '23514', $$ update private.user_devices set tipo = 'geladeira' $$),
   ('dispositivo: credencial em texto no lugar do hash é recusada', '23514',
-    $$ update private.user_devices set credential_hash = convert_to(private.gerar_token(), 'UTF8') $$),
+    $$ update private.user_devices set credential_hash = convert_to(repeat('a', 64), 'UTF8') $$),
   ('dispositivo: credencial repetida é recusada', '23505', $$ insert into private.user_devices (user_id, nome, tipo, credential_hash)
-     values ('00000000-0000-4000-8000-00000000000b', 'Outro', 'outro', private.hash_token('credencial')) $$),
-  ('dispositivo não é apagado', 'P0001', $$ delete from private.user_devices $$),
-  ('sessão: login inexistente é recusado', '23503', $$ insert into private.device_sessions (user_id, device_id, session_id)
-     values ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000d1', gen_random_uuid()) $$),
+     values ('00000000-0000-4000-8000-00000000000b', 'Outro', 'outro', sha256('credencial')) $$),
   ('sessão: validade acima de 30 dias é recusada', '23514',
     $$ update private.device_sessions set expires_at = created_at + interval '721 hours' $$),
   ('sessão: validade no passado é recusada', '23514', $$ update private.device_sessions set expires_at = created_at $$),
@@ -80,31 +78,20 @@ from (values
   ('dispositivo com sessão não troca de dono', $$ update private.user_devices set user_id = '00000000-0000-4000-8000-00000000000b' $$)
 ) as t(caso, comando);
 
--- 4. Revogar permite liberar de novo, e sair da conta encerra a liberação sem apagar a linha
+-- 4. Revogar permite liberar de novo, e nada é apagado antes de encerrar
 update private.device_sessions set revoked_at = now() where user_id = '00000000-0000-4000-8000-00000000000a';
 select lives_ok(
   $$ insert into private.device_sessions (user_id, device_id, session_id)
      values ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000a1') $$,
   'depois de revogada, a mesma sessão pode ser liberada de novo'
 );
-delete from auth.sessions where id = '00000000-0000-4000-8000-0000000000a1';
-select results_eq(
-  $$ select revoked_at is not null from private.device_sessions where user_id = '00000000-0000-4000-8000-00000000000a' $$,
-  array[true, true], 'sair da conta encerra a liberação e preserva as linhas'
-);
-
--- 5. Histórico: nem o administrador do banco altera ou apaga por engano
-select throws_ok(comando, 'P0001', 'historico_somente_inclusao', 'evento não é ' || caso)
+select throws_ok(comando, '23514', null, caso)
 from (values
-  ('alterado', $$ update private.security_events set resultado = 'falha' $$),
-  ('apagado', 'delete from private.security_events'),
-  ('apagado com truncate', 'truncate private.security_events')
+  ('sessão aberta não é apagada sem encerrar', $$ update private.device_sessions set deleted_at = now() where revoked_at is null $$),
+  ('dispositivo não é apagado sem revogar', $$ update private.user_devices set deleted_at = now() where revoked_at is null $$)
 ) as t(caso, comando);
-select results_eq(
-  $$ select tipo, resultado from private.security_events where actor_id = '00000000-0000-4000-8000-00000000000a' $$,
-  $$ values ('dispositivo_aprovado', 'sucesso') $$, 'o evento continua igual depois das tentativas'
-);
--- Coluna de texto nova precisa de lista fechada: esta conferência obriga a pensar nisso.
+
+-- 5. Coluna de texto nova precisa de lista fechada: esta conferência obriga a pensar nisso.
 select results_eq(
   $$ select column_name::text collate "default" from information_schema.columns
      where table_schema = 'private' and table_name = 'security_events'
@@ -112,7 +99,7 @@ select results_eq(
   array['resultado', 'tipo'], 'evento só tem texto em colunas de lista fechada'
 );
 
--- 6. Nenhum papel da API tem acesso, nem o do backend (service_role), que ignora RLS
+-- 6. Nenhum papel da API tem acesso, nem o do backend (service_role)
 create temp table tabelas (nome text);
 insert into tabelas values ('private.user_devices'), ('private.device_sessions'),
   ('private.security_challenges'), ('private.security_events');
@@ -127,39 +114,6 @@ select is_empty(
     $$, nome),
   'nenhum papel da API tem permissão em ' || nome
 ) from tabelas;
-select ok((select relrowsecurity from pg_class where oid = nome::regclass), nome || ' tem RLS ligado')
-from tabelas;
-select is_empty(
-  $$
-    select papel from unnest(array['anon', 'authenticated', 'service_role']) as papel
-    where has_function_privilege(papel, 'private.recusar_alteracao()', 'execute')
-  $$,
-  'nenhum papel da API executa a função do histórico'
-);
-
--- Segunda barreira: mesmo com permissão dada por engano, o RLS sem política nega
-grant usage on schema private to authenticated;
-grant select, insert on private.user_devices, private.device_sessions,
-  private.security_challenges, private.security_events to authenticated;
-grant select on tabelas to authenticated;
-insert into private.device_sessions (user_id, device_id, session_id) values
-  ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000a2');
-set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000000a","role":"authenticated"}';
-set local role authenticated;
-select is_empty('select * from ' || nome, 'RLS: com permissão indevida, nada aparece em ' || nome) from tabelas;
-select throws_ok(
-  $$ insert into private.device_sessions (user_id, device_id, session_id) values
-     ('00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000a2') $$,
-  '42501', null, 'RLS: com permissão indevida, ninguém libera a própria sessão'
-);
-reset role;
-
--- 7. `updated_at` é do servidor nas três tabelas que mudam
-select is(
-  (select count(*)::int from pg_trigger where tgname = 'set_updated_at' and tgrelid in (select nome::regclass from tabelas)),
-  3, 'updated_at é atualizado pelo banco nas três tabelas que mudam'
-);
-
 select * from finish();
 
 rollback;

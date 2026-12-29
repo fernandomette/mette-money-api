@@ -21,20 +21,8 @@ describe('tabelas em TypeScript e no banco', () => {
 
     const vazio = generateDrizzleJson({});
     const comandos = await generateMigration(vazio, generateDrizzleJson(tabelas, vazio.id));
-    // As regras de RLS chamam funções que só existem nas migrations: aqui basta o nome e o tipo delas.
-    await temporario.unsafe(`
-      create schema auth;
-      create table auth.users (id uuid primary key);
-      create function auth.uid() returns uuid language sql as 'select null::uuid';
-    `);
-    const primeiraRegra = comandos.findIndex((comando) => comando.startsWith('CREATE POLICY'));
-    await temporario.unsafe(comandos.slice(0, primeiraRegra).join('\n'));
-    await temporario.unsafe(`
-      create function private.sessao_aprovada() returns boolean language sql as 'select false';
-      create function private.ambientes_liberados(papeis text[] default '{}') returns setof uuid
-        language sql as 'select null::uuid';
-    `);
-    await temporario.unsafe(comandos.slice(primeiraRegra).join('\n'));
+    await temporario.unsafe('create schema auth; create table auth.users (id uuid primary key);');
+    await temporario.unsafe(comandos.join('\n'));
   });
 
   afterAll(async () => {
@@ -77,11 +65,6 @@ const DESCRICOES = {
   indices: `
     select pg_get_indexdef(indexrelid) as item
     from pg_index join pg_class c on c.oid = indexrelid where c.relnamespace in ${NOSSOS}`,
-  'RLS ligado': `
-    select format('%s %s %s', oid::regclass, relrowsecurity, relforcerowsecurity) as item
-    from pg_class where relnamespace in ${NOSSOS} and relkind in ('r', 'p')`,
-  'regras de RLS': `
-    select row(p.*)::text as item from pg_policies p where schemaname in ('public', 'private')`,
 };
 
 async function descrever(sql: postgres.Sql, consulta: string) {

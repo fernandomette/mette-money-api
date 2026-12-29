@@ -5,7 +5,7 @@ Banco de dados, regras de segurança e backend do **Mette Money**, um controle f
 | Repositório | Conteúdo |
 |---|---|
 | [mette-money-app](https://github.com/fernandomette/mette-money-app) | Frontend (Expo, web e celular) e documentação principal: especificação, roadmap e plano |
-| **mette-money-api** (este) | Backend Node com Drizzle, PostgreSQL via Supabase (tabelas e regras RLS) e testes |
+| **mette-money-api** (este) | Backend Node com Drizzle, as regras de acesso, PostgreSQL via Supabase e testes |
 
 > **Fase atual: desenvolvimento 100% local.** Sem Supabase remoto, sem deploy. Somente dados fictícios.
 
@@ -16,26 +16,28 @@ mette-money-app  ── login ────────────────�
 
 mette-money-app  ── HTTPS + token do usuário ──>  Backend Node (netlify/functions)
                                                    ├─ confere o login e valida a entrada (Zod)
-                                                   ├─ abre uma transação do Drizzle ORM
-                                                   │  e informa ao banco quem está agindo
+                                                   ├─ aplica as regras (quem pode, e o quê)
+                                                   ├─ repositório: filtra pelo ambiente, preenche
+                                                   │  autor e datas e grava a auditoria
                                                    │      │
                                                    │      └──>  PostgreSQL, com o usuário app_backend
-                                                   │             └─ RLS: segunda barreira
+                                                   │             (só dados e estrutura, sem regras)
                                                    └─ devolve a resposta
 mette-money-app  <── dados ─────────────────────  (validados com Zod no frontend)
 ```
 
 O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
 
-> **Situação em 28/12/2026:** o backend existe, só na sua máquina, com uma rota de verificação que devolve o perfil de quem fez login. O banco já recusa `DELETE`, registra o autor de cada mudança, grava a auditoria e separa os ambientes. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
+> **Situação em 29/12/2026:** o backend existe, só na sua máquina, com duas rotas: uma de verificação, que devolve o perfil de quem fez login, e uma para sair da conta. O repositório já separa os ambientes, registra o autor de cada mudança e grava a auditoria. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
 
-## Decisões de acesso a dados (D33 a D35)
+## Decisões de acesso a dados (D33, D34, D35 e D38)
 
 | Decisão | O que significa na prática |
 |---|---|
-| **D33** Backend obrigatório | Todo acesso segue app -> backend -> Drizzle -> PostgreSQL. O backend usa um usuário próprio do banco, `app_backend`, que não é dono das tabelas e não ignora RLS. `anon` e `authenticated` não têm acesso às tabelas |
+| **D33** Backend obrigatório | Todo acesso segue app -> backend -> Drizzle -> PostgreSQL. O backend usa um usuário próprio do banco, `app_backend`, que não é dono das tabelas e só tem as permissões necessárias. `anon` e `authenticated` não têm acesso às tabelas |
 | **D34** Tudo no Drizzle | As tabelas são descritas em TypeScript e o Drizzle Kit gera o SQL em `supabase/migrations`; a Supabase CLI aplica. Operações financeiras críticas são transações do Drizzle, no lugar de funções RPC |
 | **D35** Nada é apagado de verdade | Apagar é preencher `deleted_at`. Toda linha guarda quem criou, alterou e apagou, e toda alteração vai para `audit_logs`. O backend não tem permissão de `DELETE` |
+| **D38** Regras no código | Permissão, filtro por ambiente, autoria e auditoria ficam no backend. O banco guarda dados e estrutura (tabelas, chaves, índices e validações simples), sem gatilhos, funções nem RLS |
 
 O texto completo está na seção 1 da [especificação](https://github.com/fernandomette/mette-money-app/blob/homolog/docs/METTE_MONEY_PROJECT_SPEC.mdx); as regras para quem desenvolve, no [AGENTS.md](AGENTS.md).
 
@@ -139,38 +141,38 @@ O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nun
 3. Leia o SQL gerado linha a linha.
 4. `npm run db:migrate` aplica no banco local.
 
-Gatilhos, permissões, funções e chaves conferidas só no fim da transação não cabem na descrição em TypeScript. Para eles, `npm run db:generate -- --custom --name nome_da_mudanca` cria uma migration vazia, com SQL escrito à mão. Migration já aplicada não muda.
+As permissões do `app_backend` não cabem na descrição em TypeScript. Para elas, `npm run db:generate -- --custom --name nome_da_mudanca` cria uma migration vazia, com SQL escrito à mão. Migration já aplicada não muda.
 
-**Tabela nova** precisa das seis colunas de controle e dos quatro gatilhos e, se for de um ambiente, da chave composta e das regras de RLS (receitas na [versão anterior do AGENTS.md](https://github.com/fernandomette/mette-money-api/blob/2ed5ff5/AGENTS.md#acesso-a-dados-d33-a-d35); muda com a D38). Se faltar algum, `npm run db:test` diz qual tabela está incompleta.
+**Tabela nova** precisa das seis colunas de controle, de uma entrada em `src/banco/regras-das-tabelas.ts` e, se for de um ambiente, da chave composta (receita no [AGENTS.md](AGENTS.md)). Se faltar algo, `npm run typecheck`, `npm test` ou `npm run db:test` acusa.
 
 ## Isolamento entre ambientes
 
-Em toda consulta, o banco pergunta: "quais ambientes esta pessoa pode usar agora?". Só entra na resposta o ambiente em que **tudo** isto vale:
+Antes de abrir um ambiente, o backend pergunta: "esta pessoa pode usar este ambiente agora?". Só abre se **tudo** isto valer:
 
 | Conferência | Se falhar |
 |---|---|
 | Perfil ativo e não apagado | Bloqueia todos os ambientes. Conta inativa é recusada em qualquer chamada, com `conta_inativa` (403) |
 | Vínculo ativo e não apagado | Bloqueia só aquele ambiente |
 | Ambiente ativo e não apagado | Bloqueia todos os membros dele |
-| Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o próprio perfil |
+| Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o que é dela e não grava |
 
-- A conferência fica em um lugar só, a função `private.ambientes_liberados`, e vale já na chamada seguinte à mudança.
-- Membro lê o ambiente e os vínculos. Só admin e proprietário pausam ou removem alguém, e ninguém mexe no vínculo do proprietário.
+- A conferência fica em um lugar só, `src/banco/acesso.ts`, e vale já na chamada seguinte à mudança. Depois dela, o repositório filtra toda consulta pelo ambiente aberto.
+- Membro lê o ambiente e os vínculos. Só admin e proprietário pausam ou removem alguém, ninguém mexe no vínculo do proprietário e ninguém pausa ou remove a si mesmo.
 - Uma linha não consegue apontar para outra de um ambiente diferente: a chave estrangeira leva o `workspace_id` junto.
-- Quem tenta por fora do backend (API do Supabase, GraphQL, funções, arquivos ou tempo real) não alcança nada, com ou sem login.
+- Quem tenta por fora do backend (API do Supabase, GraphQL, arquivos ou tempo real) não alcança nada, com ou sem login.
 
-Para ver o isolamento na prática: `npm run db:test` e `npm run test:integracao`. Os casos estão em `supabase/tests/isolamento_entre_ambientes.test.sql` e `tests/integracao/isolamento.test.ts`.
+Para ver o isolamento na prática: `npm run test:integracao`. Os casos estão em `tests/integracao/isolamento.test.ts`.
 
 ## Exclusão, autoria e auditoria
 
 | Pergunta | Resposta |
 |---|---|
-| Como apagar uma linha? | Preenchendo `deleted_at`. Ela some das consultas seguintes; só a transação que apagou ainda a enxerga, até terminar. `DELETE` e `TRUNCATE` são recusados com `exclusao_proibida`, até para o administrador do banco. `status = 'inativo'` é outra coisa: pausar |
-| Quem preenche o autor? | O banco, com o usuário do login conferido. O valor enviado no comando é ignorado |
-| E sem usuário (seed, administração, serviço de login)? | O autor fica vazio, e `db_role`, em `audit_logs`, mostra por qual usuário do banco a mudança entrou |
-| O que vai para `audit_logs`? | Autor, tabela, id, ação (`criar`, `alterar`, `apagar`, `restaurar`), nomes das colunas que mudaram, antes e depois, data e `request_id` |
+| Como apagar uma linha? | Com `repositorio.apagar`, que preenche `deleted_at` e `deleted_by`. Ela some das consultas. O backend não tem permissão de `DELETE`. `status = 'inativo'` é outra coisa: pausar |
+| Quem preenche o autor e as datas? | O repositório, com o usuário do login conferido. Quem chama não consegue escolher |
+| E uma mudança feita direto no banco (seed, administração)? | Não gera autor nem auditoria. Por isso, dado só muda pelo backend |
+| O que vai para `audit_logs`? | Autor, tabela, id, ação (`criar`, `alterar` ou `apagar`), nomes das colunas que mudaram, antes e depois, data e `request_id` |
 | O que fica de fora? | Hash, token, código, e-mail, nome de pessoa e de aparelho. Se um deles mudar, aparece só o nome da coluna |
-| E quando a pessoa sai da conta? | A linha de `device_sessions` é encerrada (`revoked_at`) na mesma hora e não reabre |
+| E quando a pessoa sai da conta? | `POST /api/sair` encerra a linha de `device_sessions` (`revoked_at`) e o login. A linha não reabre |
 
 Para ver as últimas mudanças, no **SQL Editor** do Studio local (endereço em `npm run db:status`):
 
@@ -191,7 +193,7 @@ O `request_id` é o mesmo do cabeçalho `x-request-id` da resposta e do log de e
 | `npm run db:backend` | Sorteia a senha local do `app_backend` e grava no `.env` |
 | `npm run db:generate` | Gera a migration a partir das tabelas em TypeScript |
 | `npm run typecheck` | Confere os tipos (TypeScript) |
-| `npm run db:test` | Testes do banco (RLS, restrições, gatilhos e funções), em pgTAP; exige o Supabase local ligado |
+| `npm run db:test` | Testes do banco (estrutura, restrições e permissões), em pgTAP; exige o Supabase local ligado |
 | `npm test` | Testes unitários (Vitest), sem banco |
 | `npm run test:integracao` | Testes de integração (Vitest): fazem login com usuários fictícios e chamam a API local e o backend, como o app fará. Exige o Supabase local ligado e o `npm run db:backend` já executado |
 | `npm run check:secrets` | Procura arquivos e segredos proibidos |
@@ -275,11 +277,14 @@ Checklist antes de cada push: `git status`, `git diff --cached --stat`, ler o di
 
 ```text
 supabase/config.jsonc   configuração do Supabase local
-src/banco/tabelas.ts    tabelas e regras de RLS descritas em TypeScript
-src/                    login, conexão, transação e respostas do backend
+src/banco/tabelas.ts    tabelas descritas em TypeScript
+src/banco/repositorio.ts  único caminho até o banco: filtro, autoria e auditoria
+src/banco/acesso.ts     quem pode usar qual ambiente agora
+src/regras/             regras de negócio (convites, membros, sessões)
+src/                    login, configuração e respostas do backend
 netlify/functions/      rotas do backend, um arquivo por rota
-supabase/migrations/    tabelas, RLS, gatilhos e permissões (SQL versionado)
-supabase/tests/         testes do banco (isolamento, exclusão, autoria e auditoria)
+supabase/migrations/    tabelas e permissões (SQL versionado)
+supabase/tests/         testes do banco (estrutura, restrições e permissões)
 supabase/seed.sql       dados fictícios
 tests/                  testes unitários (sem banco)
 tests/integracao/       testes de integração (API e backend locais, usuários fictícios)
