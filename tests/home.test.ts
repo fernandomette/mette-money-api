@@ -1,13 +1,13 @@
 import { type AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import packageJson from '../package.json' with { type: 'json' };
-import { criarServidor } from '../scripts/servidor-local.ts';
+import { createLocalServer } from '../scripts/local-server.ts';
 
 describe('página inicial da API', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it.each(['/', '/api'])('%s diz que está no ar e a versão, sem login', async (path) => {
-    const server = await criarServidor();
+    const server = await createLocalServer();
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`;

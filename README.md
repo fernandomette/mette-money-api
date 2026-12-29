@@ -130,20 +130,20 @@ npm run dev
 2. `db:backend` sorteia uma senha para o usuário `app_backend` e grava no `.env` os valores de que o backend precisa. Rode uma vez por clone e de novo sempre que recriar o banco; cada execução troca a senha.
 3. `dev` liga o backend em <http://127.0.0.1:8888>, sem conta nem login na Netlify.
 
-Para conferir, abra <http://127.0.0.1:8888>: a resposta mostra que a API está no ar, a versão e o commit. Em <http://127.0.0.1:8888/api/verificacao>, sem login, a resposta certa é `nao_autenticado` (401), também com a versão.
+Para conferir, abra <http://127.0.0.1:8888>: a resposta mostra que a API está no ar, a versão e o commit. Em <http://127.0.0.1:8888/api/me>, sem login, a resposta certa é `unauthenticated` (401), também com a versão.
 
 O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nunca deve ser enviado.
 
 ## Mudar uma tabela
 
-1. Altere a descrição em `src/banco/tabelas.ts`.
+1. Altere a descrição em `src/database/tables.ts`.
 2. `npm run db:generate -- --name nome_da_mudanca`: o Drizzle Kit compara com a última foto das tabelas (`supabase/migrations/meta`) e escreve em `supabase/migrations` só a diferença.
 3. Leia o SQL gerado linha a linha.
 4. `npm run db:migrate` aplica no banco local.
 
 As permissões do `app_backend` não cabem na descrição em TypeScript. Para elas, `npm run db:generate -- --custom --name nome_da_mudanca` cria uma migration vazia, com SQL escrito à mão. Migration já aplicada não muda.
 
-**Tabela nova** precisa das seis colunas de controle, de uma entrada em `src/banco/regras-das-tabelas.ts` e, se for de um ambiente, da chave composta (receita no [AGENTS.md](AGENTS.md)). Se faltar algo, `npm run typecheck`, `npm test` ou `npm run db:test` acusa.
+**Tabela nova** precisa das seis colunas de controle, de uma entrada em `src/database/table-rules.ts` e, se for de um ambiente, da chave composta (receita no [AGENTS.md](AGENTS.md)). Se faltar algo, `npm run typecheck`, `npm test` ou `npm run db:test` acusa.
 
 ## Companhias e papéis
 
@@ -162,7 +162,7 @@ Uma pessoa participa de várias companhias, e cada companhia tem vários ambient
 - Convite vale por até 7 dias e só enquanto quem convidou for administrador da companhia.
 - O Master não lê dados financeiros de companhia alheia nem entra nela sem convite de um administrador. O painel dele ainda não existe.
 
-As regras estão em `src/regras` e os casos, em `tests/integracao/companhias.test.ts`. Ainda não há rota para elas.
+As regras estão em `src/rules` e os casos, em `tests/integration/companies.test.ts`. Ainda não há rota para elas.
 
 ## Isolamento entre ambientes
 
@@ -170,30 +170,30 @@ Antes de abrir um ambiente, o backend pergunta: "esta pessoa pode usar este ambi
 
 | Conferência | Se falhar |
 |---|---|
-| Perfil ativo e não apagado | Bloqueia todos os ambientes. Conta inativa é recusada em qualquer chamada, com `conta_inativa` (403) |
+| Perfil ativo e não apagado | Bloqueia todos os ambientes. Conta inativa é recusada em qualquer chamada, com `inactive_account` (403) |
 | Companhia ativa e não apagada | Bloqueia todos os ambientes dela |
 | Vínculo com a companhia ativo e não apagado | Bloqueia só aquela companhia |
 | Para membro: ambiente liberado, com vínculo ativo e não apagado | Bloqueia só aquele ambiente |
 | Ambiente ativo e não apagado | Bloqueia para todos. O administrador ainda o vê na lista da companhia, para poder reativar |
 | Sessão aprovada, dentro da validade, em dispositivo verificado e não revogado | Bloqueia todos os ambientes; a pessoa só lê o que é dela e não grava |
 
-- A conferência fica em um lugar só, `src/banco/acesso.ts`, e vale já na chamada seguinte à mudança. Depois dela, o repositório filtra toda consulta pelo ambiente aberto.
+- A conferência fica em um lugar só, `src/database/access.ts`, e vale já na chamada seguinte à mudança. Depois dela, o repositório filtra toda consulta pelo ambiente aberto.
 - Membro lê o ambiente e os vínculos. Só o administrador da companhia tira ou devolve o ambiente de alguém, e ninguém faz isso consigo mesmo.
 - Uma linha não consegue apontar para outra de um ambiente diferente: a chave estrangeira leva o `workspace_id` junto.
 - Quem tenta por fora do backend (API do Supabase, GraphQL, arquivos ou tempo real) não alcança nada, com ou sem login.
 
-Para ver o isolamento na prática: `npm run test:integracao`. Os casos estão em `tests/integracao/isolamento.test.ts`.
+Para ver o isolamento na prática: `npm run test:integration`. Os casos estão em `tests/integration/isolation.test.ts`.
 
 ## Exclusão, autoria e auditoria
 
 | Pergunta | Resposta |
 |---|---|
-| Como apagar uma linha? | Com `repositorio.apagar`, que preenche `deleted_at` e `deleted_by`. Ela some das consultas. O backend não tem permissão de `DELETE`. `status = 'inativo'` é outra coisa: pausar |
+| Como apagar uma linha? | Com `repository.delete`, que preenche `deleted_at` e `deleted_by`. Ela some das consultas. O backend não tem permissão de `DELETE`. `status = 'inactive'` é outra coisa: pausar |
 | Quem preenche o autor e as datas? | O repositório, com o usuário do login conferido. Quem chama não consegue escolher |
 | E uma mudança feita direto no banco (seed, administração)? | Não gera autor nem auditoria. Por isso, dado só muda pelo backend |
-| O que vai para `audit_logs`? | Autor, tabela, id, ação (`criar`, `alterar` ou `apagar`), nomes das colunas que mudaram, antes e depois, data e `request_id` |
+| O que vai para `audit_logs`? | Autor, tabela, id, ação (`create`, `update` ou `delete`), nomes das colunas que mudaram, antes e depois, data e `request_id` |
 | O que fica de fora? | Hash, token, código, e-mail, nome de pessoa e de aparelho. Se um deles mudar, aparece só o nome da coluna |
-| E quando a pessoa sai da conta? | `POST /api/sair` encerra a linha de `device_sessions` (`revoked_at`) e o login. A linha não reabre |
+| E quando a pessoa sai da conta? | `POST /api/sign-out` encerra a linha de `device_sessions` (`revoked_at`) e o login. A linha não reabre |
 
 Para ver as últimas mudanças, no **SQL Editor** do Studio local (endereço em `npm run db:status`):
 
@@ -216,7 +216,7 @@ O `request_id` é o mesmo do cabeçalho `x-request-id` da resposta e do log de e
 | `npm run typecheck` | Confere os tipos (TypeScript) |
 | `npm run db:test` | Testes do banco (estrutura, restrições e permissões), em pgTAP; exige o Supabase local ligado |
 | `npm test` | Testes unitários (Vitest), sem banco |
-| `npm run test:integracao` | Testes de integração (Vitest): fazem login com usuários fictícios e chamam a API local e o backend, como o app fará. Exige o Supabase local ligado e o `npm run db:backend` já executado |
+| `npm run test:integration` | Testes de integração (Vitest): fazem login com usuários fictícios e chamam a API local e o backend, como o app fará. Exige o Supabase local ligado e o `npm run db:backend` já executado |
 | `npm run check:secrets` | Procura arquivos e segredos proibidos |
 | `npm run check:changelog` | Confere o nome e o formato dos arquivos de `docs/changelog/` |
 | `npm run changelog:release` | Junta os arquivos de `docs/changelog/` no `docs/CHANGELOG.md` e os apaga; só na preparação da release |
@@ -227,7 +227,7 @@ Todo PR para `homolog` ou `main`, e todo merge nelas, roda `.github/workflows/ci
 
 1. instala as dependências, procura segredos, confere os tipos e roda os testes unitários;
 2. liga o Supabase local (banco, login, API, arquivos e tempo real), aplica as migrations do zero e libera a entrada do backend com uma senha sorteada na hora;
-3. roda os testes de banco (`supabase/tests/`) e os de integração (`tests/integracao/`);
+3. roda os testes de banco (`supabase/tests/`) e os de integração (`tests/integration/`);
 4. desliga tudo e descarta o banco.
 
 Não usa secret, projeto na nuvem nem dado real. Para repetir os testes na sua máquina, com o Docker ligado:
@@ -237,12 +237,12 @@ npm run db:start
 npm run db:migrate
 npm run db:backend
 npm run db:test
-npm run test:integracao
+npm run test:integration
 ```
 
 Os testes de integração criam usuários fictícios novos a cada execução. Os que têm perfil ficam no banco local, porque nada pode ser apagado; isso não atrapalha as próximas execuções. O backend testado usa o `.env`; o resto vem direto do Supabase local. Eles se recusam a rodar contra um endereço remoto.
 
-Para conferir se `src/banco/tabelas.ts` e o banco são iguais, um dos testes cria as tabelas em TypeScript num banco temporário, compara as duas descrições feitas pelo PostgreSQL e apaga o temporário.
+Para conferir se `src/database/tables.ts` e o banco são iguais, um dos testes cria as tabelas em TypeScript num banco temporário, compara as duas descrições feitas pelo PostgreSQL e apaga o temporário.
 
 ## Compatibilidade com o frontend
 
@@ -298,17 +298,17 @@ Checklist antes de cada push: `git status`, `git diff --cached --stat`, ler o di
 
 ```text
 supabase/config.jsonc   configuração do Supabase local
-src/banco/tabelas.ts    tabelas descritas em TypeScript
-src/banco/repositorio.ts  único caminho até o banco: filtro, autoria e auditoria
-src/banco/acesso.ts     quem pode usar qual ambiente agora
-src/regras/             regras de negócio (convites, membros, sessões)
+src/database/tables.ts  tabelas descritas em TypeScript
+src/database/repository.ts  único caminho até o banco: filtro, autoria e auditoria
+src/database/access.ts  quem pode usar qual ambiente agora
+src/rules/              regras de negócio (convites, membros, sessões)
 src/                    login, configuração e respostas do backend
 netlify/functions/      rotas do backend, um arquivo por rota
 supabase/migrations/    tabelas e permissões (SQL versionado)
 supabase/tests/         testes do banco (estrutura, restrições e permissões)
 supabase/seed.sql       dados fictícios
 tests/                  testes unitários (sem banco)
-tests/integracao/       testes de integração (API e backend locais, usuários fictícios)
+tests/integration/      testes de integração (API e backend locais, usuários fictícios)
 .github/workflows/      CI e conferências automáticas dos PRs
 scripts/                servidor local, preparo do backend, verificador de segredos e changelog
 .githooks/              hooks do Git

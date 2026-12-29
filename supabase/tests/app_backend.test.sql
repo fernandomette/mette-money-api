@@ -35,12 +35,12 @@ select is_empty(
 -- de quem revisa.
 select set_eq(
   $$
-    select format('%s: %s', c.oid::regclass, p.permissao)
+    select format('%s: %s', c.oid::regclass, p.permission)
     from pg_class c,
-         unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as p (permissao)
+         unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as p (permission)
     where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'auth'::regnamespace)
       and c.relkind in ('r', 'p', 'v', 'm')
-      and has_table_privilege('app_backend', c.oid, p.permissao)
+      and has_table_privilege('app_backend', c.oid, p.permission)
   $$,
   array[
     'profiles: select', 'companies: select', 'company_members: select', 'company_members: insert',
@@ -51,20 +51,20 @@ select set_eq(
 );
 select set_eq(
   $$
-    select format('%s.%s: %s', c.oid::regclass, a.attname, p.permissao)
+    select format('%s.%s: %s', c.oid::regclass, a.attname, p.permission)
     from pg_class c
     join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped,
-         unnest(array['select', 'insert', 'update', 'references']) as p (permissao)
+         unnest(array['select', 'insert', 'update', 'references']) as p (permission)
     where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace, 'auth'::regnamespace)
       and c.relkind in ('r', 'p', 'v', 'm')
-      and has_column_privilege('app_backend', c.oid, a.attnum, p.permissao)
-      and not has_table_privilege('app_backend', c.oid, p.permissao)
+      and has_column_privilege('app_backend', c.oid, a.attnum, p.permission)
+      and not has_table_privilege('app_backend', c.oid, p.permission)
   $$,
   array[
-    'profiles.nome: update', 'profiles.updated_at: update', 'profiles.updated_by: update',
+    'profiles.name: update', 'profiles.updated_at: update', 'profiles.updated_by: update',
     'company_members.status: update', 'company_members.deleted_at: update', 'company_members.deleted_by: update',
     'company_members.updated_at: update', 'company_members.updated_by: update',
-    'workspaces.status: update', 'workspaces.inativado_por: update', 'workspaces.updated_at: update',
+    'workspaces.status: update', 'workspaces.deactivated_by: update', 'workspaces.updated_at: update',
     'workspaces.updated_by: update',
     'workspace_members.status: update', 'workspace_members.deleted_at: update', 'workspace_members.deleted_by: update',
     'workspace_members.updated_at: update', 'workspace_members.updated_by: update',
@@ -101,13 +101,13 @@ select is_empty(
 -- Vale para as tabelas de hoje e para as próximas: os papéis da API sem nenhuma permissão.
 select is_empty(
   $$
-    select papel, c.oid::regclass, permissao
+    select role_name, c.oid::regclass, permission
     from pg_class c,
-         unnest(array['anon', 'authenticated', 'service_role']) as papel,
-         unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as permissao
+         unnest(array['anon', 'authenticated', 'service_role']) as role_name,
+         unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as permission
     where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace)
       and c.relkind in ('r', 'p', 'v', 'm')
-      and has_table_privilege(papel, c.oid, permissao)
+      and has_table_privilege(role_name, c.oid, permission)
   $$,
   'os papéis da API do Supabase não têm acesso a nenhuma tabela do projeto'
 );

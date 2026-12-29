@@ -79,7 +79,7 @@ jobs:
         run: npm run db:test
 
       - name: Testes de integração (Vitest contra a API e o backend locais)
-        run: npm run test:integracao
+        run: npm run test:integration
 
       - name: Desligar o Supabase local
         if: always()

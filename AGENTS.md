@@ -30,9 +30,9 @@ rota            confere o login e valida a entrada com Zod
 ```
 
 - Usuário e sessão saem do login conferido, nunca do que o cliente enviou. Companhia e ambiente pedidos só valem depois de conferido o vínculo ativo.
-- Toda chamada confere, antes de ler ou gravar: perfil, companhia, vínculo e ambiente ativos e não apagados, e sessão aprovada em aparelho registrado. Essa conferência existe em um lugar só: `src/banco/acesso.ts`.
-- Rota nova é um arquivo em `netlify/functions`, feito com `rota` (`src/http/rota.ts`), `identificar` (`src/autenticacao.ts`) e `validar` (`src/http/erros.ts`).
-- Rota e regra (`src/regras`) não importam o Drizzle nem as tabelas: só `src/banco/repositorio.ts`. Quem recusa o contrário é `tests/arquitetura.test.ts`.
+- Toda chamada confere, antes de ler ou gravar: perfil, companhia, vínculo e ambiente ativos e não apagados, e sessão aprovada em aparelho registrado. Essa conferência existe em um lugar só: `src/database/access.ts`.
+- Rota nova é um arquivo em `netlify/functions`, feito com `route` (`src/http/route.ts`), `identify` (`src/authentication.ts`) e `validate` (`src/http/errors.ts`).
+- Rota e regra (`src/rules`) não importam o Drizzle nem as tabelas: só `src/database/repository.ts`. Quem recusa o contrário é `tests/architecture.test.ts`.
 - O repositório exige o contexto (usuário, companhia, ambiente e `request_id`) e aplica o filtro sozinho. Sem RLS, uma consulta sem filtro mostraria dados de outra família: não existe atalho para consultar sem contexto.
 - `anon` e `authenticated` continuam sem permissão nas tabelas. O backend conecta como `app_backend`, com as permissões mínimas e sem `DELETE`.
 
@@ -40,24 +40,24 @@ rota            confere o login e valida a entrada com Zod
 
 ```ts
 // Dentro de um ambiente: confere o acesso e alcança só as linhas dele.
-await noAmbiente(identidade, ambienteId, async (repositorio) => {
-  repositorio.exigirPapel('administrador');
-  const membros = await repositorio.ler('workspaceMembers', ['userId', 'status']);
-  await repositorio.alterar('workspaceMembers', { status: 'inativo' }, { userId });
+await inWorkspace(identity, workspaceId, async (repository) => {
+  repository.requireRole('company_admin');
+  const members = await repository.read('workspaceMembers', ['userId', 'status']);
+  await repository.update('workspaceMembers', { status: 'inactive' }, { userId });
 });
 
 // Dentro de uma companhia, só para administrador: a companhia, os vínculos e a lista de ambientes.
-await naCompanhia(identidade, companhiaId, (repositorio) => criarAmbiente(repositorio, { nome }));
+await inCompany(identity, companyId, (repository) => createWorkspace(repository, { name }));
 
 // Fora dos dois: alcança só o que é da própria pessoa.
-await comoUsuario(identidade, (repositorio) => repositorio.ler('profiles', ['nome']));
+await asUser(identity, (repository) => repository.read('profiles', ['name']));
 ```
 
-- `ler`, `criar`, `alterar` e `apagar` já filtram, escondem o apagado, preenchem autor e datas e gravam a auditoria. Falta alguma consulta (ordem, faixa de datas, soma)? Acrescente o método no repositório, com o mesmo filtro; não devolva a transação para quem chama.
-- Sem aparelho aprovado, a pessoa lê o que é dela e não grava. `gravarSemAparelho` existe só para o que vem antes da aprovação, como aceitar convite, e para sair da conta.
-- `criar` não aceita `workspaceId` nem `companyId`: os dois vêm do que está aberto.
-- Ambiente ou companhia de outra pessoa responde 404, igual a um que não existe. Conta inativa responde 403 `conta_inativa`, e o app encerra a sessão.
-- Tabela nova só compila com uma entrada em `src/banco/regras-das-tabelas.ts`: chave, colunas auditáveis e de quem é a linha (`ambiente`, `companhia` ou `pessoa`). O card também libera ao `app_backend`, em migration própria, só as permissões que usar, e atualiza as listas de `supabase/tests/app_backend.test.sql`.
+- `read`, `create`, `update` e `delete` já filtram, escondem o apagado, preenchem autor e datas e gravam a auditoria. Falta alguma consulta (ordem, faixa de datas, soma)? Acrescente o método no repositório, com o mesmo filtro; não devolva a transação para quem chama.
+- Sem aparelho aprovado, a pessoa lê o que é dela e não grava. `writeWithoutDevice` existe só para o que vem antes da aprovação, como aceitar convite, e para sair da conta.
+- `create` não aceita `workspaceId` nem `companyId`: os dois vêm do que está aberto.
+- Ambiente ou companhia de outra pessoa responde 404, igual a um que não existe. Conta inativa responde 403 `inactive_account`, e o app encerra a sessão.
+- Tabela nova só compila com uma entrada em `src/database/table-rules.ts`: chave, colunas auditáveis e de quem é a linha (`workspace`, `company` ou `person`). O card também libera ao `app_backend`, em migration própria, só as permissões que usar, e atualiza as listas de `supabase/tests/app_backend.test.sql`.
 
 **O que fica no banco (D34 e D38):**
 
@@ -69,21 +69,21 @@ await comoUsuario(identidade, (repositorio) => repositorio.ler('profiles', ['nom
 | `not null`, valor padrão e `check` simples | Auditoria |
 | Usuário `app_backend` e suas permissões | Convites, aparelhos, sessões e situação do ambiente |
 
-- **Não criar:** gatilho, função SQL, RPC, `pgPolicy`/RLS, view. `supabase/tests/so_estrutura.test.sql` recusa.
-- Tabela nova ou alterada: mudar `src/banco/tabelas.ts`, gerar o SQL com `npm run db:generate -- --name <nome>`, revisar linha a linha e aplicar com `npm run db:migrate`.
+- **Não criar:** gatilho, função SQL, RPC, `pgPolicy`/RLS, view. `supabase/tests/structure_only.test.sql` recusa.
+- Tabela nova ou alterada: mudar `src/database/tables.ts`, gerar o SQL com `npm run db:generate -- --name <nome>`, revisar linha a linha e aplicar com `npm run db:migrate`.
 - SQL à mão (`npm run db:generate -- --custom --name <nome>`) só para o que o Drizzle Kit não gera: permissões do `app_backend`.
 - Não editar `supabase/migrations/meta`: é a foto das tabelas que o Drizzle Kit usa para gerar só a diferença. Migration já aplicada não muda.
 - Drizzle ORM na versão estável 0.45.x. Drizzle Kit só em `devDependencies`: ele traz 4 alertas moderados no `npm audit`.
 
 **Companhias e papéis (D36, card #79):**
 
-- Pessoa -> várias companhias (`companies`) -> vários ambientes (`workspaces.company_id`). O papel fica só em `company_members.role`: `administrador` ou `membro`. Não existe mais proprietário nem papel no ambiente.
+- Pessoa -> várias companhias (`companies`) -> vários ambientes (`workspaces.company_id`). O papel fica só em `company_members.role`: `company_admin` ou `member`. Não existe mais proprietário nem papel no ambiente.
 - Administrador alcança todos os ambientes ativos da companhia, sem linha em `workspace_members`. Membro alcança só os que têm linha ativa dele ali, e enquanto for membro ativo da companhia.
 - `workspaces.owner_id` e `workspace_members.role` ficaram só como histórico: não leia nem grave. Quem criou o ambiente está em `created_by`.
-- Ambiente é ativado e desativado por `mudarStatusDoAmbiente` (`src/regras/ambientes.ts`): só por quem o criou, e nunca o que outra pessoa desativou. O painel do Master, quando existir, grava sempre o id do Master em `inativado_por`, mesmo se o ambiente já estava inativo.
+- Ambiente é ativado e desativado por `changeWorkspaceStatus` (`src/rules/workspaces.ts`): só por quem o criou, e nunca o que outra pessoa desativou. O painel do Master, quando existir, grava sempre o id do Master em `deactivated_by`, mesmo se o ambiente já estava inativo.
 - Ser Master não libera dado de ninguém. Regra que cria ou reativa vínculo com companhia não pode deixar que ele se coloque na de outra pessoa.
 - Convite só vale enquanto quem convidou for administrador ativo da companhia, para qualquer papel e qualquer convidado.
-- Tabela com `workspace_id` nunca declara `companhia` nas regras: aberta pela companhia, mostraria os dados de um ambiente inativo. `tests/arquitetura.test.ts` recusa.
+- Tabela com `workspace_id` nunca declara `company` nas regras: aberta pela companhia, mostraria os dados de um ambiente inativo. `tests/architecture.test.ts` recusa.
 
 **Tabela do ambiente:** tem `workspace_id`, único `(workspace_id, id)` e, na relação com outra tabela do ambiente, chave estrangeira composta com `workspace_id`. Pessoa citada (ex.: titular) aponta para o vínculo dela, não para `profiles`. O teste do card prova que outra companhia e outro ambiente não leem, não criam e não alteram.
 
@@ -97,8 +97,8 @@ await comoUsuario(identidade, (repositorio) => repositorio.ler('profiles', ['nom
 
 **Exclusão, autoria e auditoria (D35), feitas pelo repositório:**
 
-- Nunca usar `DELETE` em tabela do projeto. Apagar é preencher `deleted_at` e `deleted_by`; `status = 'inativo'` é pausar.
-- Toda tabela tem `created_at`, `updated_at`, `deleted_at`, `created_by`, `updated_by` e `deleted_by` (`...controle` em `tabelas.ts`). O autor é o usuário do login; valor enviado pelo cliente é ignorado.
+- Nunca usar `DELETE` em tabela do projeto. Apagar é preencher `deleted_at` e `deleted_by`; `status = 'inactive'` é pausar.
+- Toda tabela tem `created_at`, `updated_at`, `deleted_at`, `created_by`, `updated_by` e `deleted_by` (`...controlColumns` em `tables.ts`). O autor é o usuário do login; valor enviado pelo cliente é ignorado.
 - A gravação e a linha de `audit_logs` ficam na mesma transação: ou entram as duas, ou nenhuma. A auditoria guarda ator, entidade, id, ação, antes e depois, data e `request_id`.
 - Cada tabela declara quais colunas podem ter o valor gravado na auditoria. Nunca segredo nem dado pessoal.
 - Consulta comum não devolve linha com `deleted_at` preenchido. Índice único considera só as linhas não apagadas, quando fizer sentido.
@@ -146,7 +146,7 @@ npm run db:generate -- --custom --name <nome>   # migration vazia, para SQL à m
 npm run typecheck           # tipos (TypeScript)
 npm run db:test             # testes do banco (pgTAP)
 npm test                    # testes unitários (Vitest, sem banco)
-npm run test:integracao     # testes de integração (Vitest + Supabase local ligado)
+npm run test:integration    # testes de integração (Vitest + Supabase local ligado)
 npm run check:secrets
 ```
 
