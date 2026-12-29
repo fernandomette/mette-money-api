@@ -13,7 +13,8 @@ interface NovoAmbiente {
 export async function criarAmbiente(repositorio: Repositorio, novo: NovoAmbiente) {
   repositorio.exigirPapel('administrador');
   const { id } = await repositorio.criar('workspaces', novo);
-  return id!;
+  if (!id) throw new Error('workspaces: o ambiente foi criado sem devolver o id.');
+  return id;
 }
 
 /**
