@@ -1,4 +1,5 @@
 -- Card #5 (T01): cada pessoa só alcança os próprios ambientes, com sessão aprovada.
+-- Os papéis e a separação entre companhias estão em companhias_e_papeis.test.sql (card #79).
 -- As consultas rodam como `app_backend`, o usuário do backend, sem nenhum filtro de ambiente.
 begin;
 
@@ -8,10 +9,11 @@ set local client_min_messages = warning;
 -- Só nesta transação: deixa o teste agir como o usuário do backend.
 grant app_backend to postgres with set true;
 
-select plan(49);
+select plan(44);
 
--- Ambientes: 1 é da Ana (a), 2 é do Bruno (b). Caio (c) é membro dos dois; Davi (d), admin do 1;
--- Mia (e), Master global sem vínculo; Fábio (f) foi removido do 1 ontem.
+-- Ambientes: o 1 é da companhia f1, da Ana (a); o 2, da f2, do Bruno (b). Caio (c) é membro das duas e
+-- usa os dois; Davi (d) também administra a f1; Mia (e) é Master global sem vínculo; Fábio (f) é membro da
+-- f1, mas perdeu o ambiente 1 ontem.
 create function pg_temp.id(sufixo text) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-8000-' || lpad(sufixo, 12, '0'))::uuid;
 $$;
@@ -19,12 +21,16 @@ grant execute on function pg_temp.id(text) to app_backend;
 insert into auth.users (id, email) select pg_temp.id(l), l || '@exemplo.test' from unnest(array['a','b','c','d','e','f']) as l;
 insert into public.profiles (auth_user_id, nome) select pg_temp.id(l), 'Pessoa Fictícia' from unnest(array['a','b','c','d','e','f']) as l;
 insert into private.user_privileges (auth_user_id, is_admin) values (pg_temp.id('e'), true);
-insert into public.workspaces (id, nome, owner_id) values
-  (pg_temp.id('1'), 'Casa Fictícia', pg_temp.id('a')), (pg_temp.id('2'), 'Sítio Fictício', pg_temp.id('b'));
-insert into public.workspace_members (workspace_id, user_id, role, deleted_at) values
-  (pg_temp.id('1'), pg_temp.id('a'), 'proprietario', null), (pg_temp.id('2'), pg_temp.id('b'), 'proprietario', null),
-  (pg_temp.id('1'), pg_temp.id('c'), 'membro', null), (pg_temp.id('2'), pg_temp.id('c'), 'membro', null),
-  (pg_temp.id('1'), pg_temp.id('d'), 'admin', null), (pg_temp.id('1'), pg_temp.id('f'), 'membro', now() - interval '1 day');
+insert into public.companies (id, nome) values (pg_temp.id('f1'), 'Família Fictícia'), (pg_temp.id('f2'), 'Outra Fictícia');
+insert into public.company_members (company_id, user_id, role) values
+  (pg_temp.id('f1'), pg_temp.id('a'), 'administrador'), (pg_temp.id('f2'), pg_temp.id('b'), 'administrador'),
+  (pg_temp.id('f1'), pg_temp.id('c'), 'membro'), (pg_temp.id('f2'), pg_temp.id('c'), 'membro'),
+  (pg_temp.id('f1'), pg_temp.id('d'), 'administrador'), (pg_temp.id('f1'), pg_temp.id('f'), 'membro');
+insert into public.workspaces (id, nome, company_id) values
+  (pg_temp.id('1'), 'Casa Fictícia', pg_temp.id('f1')), (pg_temp.id('2'), 'Sítio Fictício', pg_temp.id('f2'));
+insert into public.workspace_members (workspace_id, user_id, deleted_at) values
+  (pg_temp.id('1'), pg_temp.id('c'), null), (pg_temp.id('2'), pg_temp.id('c'), null),
+  (pg_temp.id('1'), pg_temp.id('f'), now() - interval '1 day');
 
 -- Cada pessoa tem um dispositivo e uma sessão aprovada, com o id terminado em 5 e na letra dela.
 insert into auth.sessions (id, user_id) select pg_temp.id('5' || l), pg_temp.id(l) from unnest(array['a','b','c','d','e','f']) as l;
@@ -82,15 +88,15 @@ $$;
 -- 1. Quem enxerga o quê
 select is(pg_temp.enxerga(pessoa), esperado, caso)
 from (values
-  ('a', '1', 'a proprietária do 1 só enxerga o 1'),
-  ('b', '2', 'o proprietário do 2 só enxerga o 2'),
+  ('a', '1', 'a administradora do 1 só enxerga o 1'),
+  ('b', '2', 'o administrador do 2 só enxerga o 2'),
   ('c', '1,2', 'membro dos dois enxerga os dois'),
   ('e', 'nada', 'Master global sem vínculo não enxerga nenhum'),
   ('f', 'nada', 'membro removido não enxerga o ambiente')
 ) as t(pessoa, esperado, caso);
 select is(
   pg_temp.como('a', $$ select string_agg(right(user_id::text, 1), ',' order by user_id) from public.workspace_members $$),
-  'a,c,d', 'vínculo apagado não aparece para os outros membros'
+  'c', 'vínculo apagado não aparece para os outros'
 );
 
 -- 2. O que bloqueia, e até onde
@@ -100,13 +106,10 @@ from (values
     $$ update public.workspace_members set status = 'inativo' where user_id = pg_temp.id('c') and workspace_id = pg_temp.id('1') $$),
   ('c', '2', 'vínculo apagado bloqueia só aquele ambiente',
     $$ update public.workspace_members set deleted_at = now() where user_id = pg_temp.id('c') and workspace_id = pg_temp.id('1') $$),
-  ('a', '1', 'e não bloqueia os outros membros',
-    $$ update public.workspace_members set status = 'inativo' where user_id = pg_temp.id('c') and workspace_id = pg_temp.id('1') $$),
   ('c', '2', 'ambiente inativo bloqueia o membro', $$ update public.workspaces set status = 'inativo' where id = pg_temp.id('1') $$),
-  ('d', 'nada', 'ambiente inativo bloqueia o admin', $$ update public.workspaces set status = 'inativo' where id = pg_temp.id('1') $$),
-  ('a', 'nada', 'ambiente inativo bloqueia a proprietária', $$ update public.workspaces set status = 'inativo' where id = pg_temp.id('1') $$),
+  ('a', 'ambientes 1, vínculos nada', 'do ambiente inativo, a administradora só vê que ele existe',
+    $$ update public.workspaces set status = 'inativo' where id = pg_temp.id('1') $$),
   ('c', '2', 'ambiente apagado bloqueia o membro', $$ update public.workspaces set deleted_at = now() where id = pg_temp.id('1') $$),
-  ('a', 'nada', 'ambiente apagado bloqueia a proprietária', $$ update public.workspaces set deleted_at = now() where id = pg_temp.id('1') $$),
   ('c', 'nada', 'perfil inativo bloqueia todos os ambientes', $$ update public.profiles set status = 'inativo' where auth_user_id = pg_temp.id('c') $$),
   ('c', 'nada', 'perfil apagado bloqueia todos os ambientes', $$ update public.profiles set deleted_at = now() where auth_user_id = pg_temp.id('c') $$),
   ('c', 'nada', 'sessão encerrada', $$ update private.device_sessions set revoked_at = now() where session_id = pg_temp.id('5c') $$),
@@ -178,22 +181,20 @@ select is(
   $$, sessao),
   esperado, caso
 ) from (values
-  ('a', null, '1/c,1/d', 'proprietária: os do próprio ambiente, menos o dela e o apagado'),
-  ('d', null, '1/c,1/d', 'admin: os do próprio ambiente, menos o da proprietária'),
-  ('b', null, '2/c', 'proprietário do 2: só os do 2'),
+  ('a', null, '1/c', 'administradora do 1: só os do 1, menos o apagado'),
+  ('b', null, '2/c', 'administrador do 2: só os do 2'),
   ('c', null, 'nada', 'membro comum: nenhum'),
   ('e', null, 'nada', 'Master global sem vínculo: nenhum'),
-  ('d', '99', 'nada', 'admin sem sessão aprovada: nenhum')
+  ('d', '99', 'nada', 'administrador sem sessão aprovada: nenhum')
 ) as t(pessoa, sessao, esperado, caso);
 
 -- A mensagem diz o que barrou: sem ela, uma recusa por outro motivo passaria por acerto.
 select throws_ok(format('select pg_temp.como(%L, %L)', 'a', comando), '42501', 'permission denied for ' || barrou, caso)
 from (values
-  ('nem a proprietária troca papel', 'table workspace_members', $$ update public.workspace_members set role = 'admin' $$),
+  ('nem a administradora grava o papel antigo do ambiente', 'table workspace_members', $$ update public.workspace_members set role = 'admin' $$),
   ('nem leva um vínculo para outro ambiente', 'table workspace_members', $$ update public.workspace_members set workspace_id = pg_temp.id('2') $$),
   ('nem cria vínculo', 'table workspace_members', $$ insert into public.workspace_members (workspace_id, user_id) values (pg_temp.id('2'), pg_temp.id('a')) $$),
-  ('nem cria ambiente', 'table workspaces', $$ insert into public.workspaces (nome, owner_id) values ('X', pg_temp.id('a')) $$),
-  ('nem altera ambiente', 'table workspaces', $$ update public.workspaces set nome = 'X' $$),
+  ('nem renomeia ambiente', 'table workspaces', $$ update public.workspaces set nome = 'X' $$),
   ('nem apaga de verdade', 'table workspace_members', $$ delete from public.workspace_members $$),
   ('nem chama direto a função que decide o acesso', 'schema private', $$ select private.ambientes_liberados() $$)
 ) as t(caso, barrou, comando);
@@ -204,7 +205,7 @@ select is(
     with u as (update public.workspace_members set deleted_at = now() where user_id = pg_temp.id('c') returning deleted_by)
     select string_agg(right(deleted_by::text, 1), ',') from u
   $$),
-  'd', 'admin remove um membro com exclusão lógica'
+  'd', 'administrador tira o ambiente de um membro com exclusão lógica'
 );
 
 -- Sem WHERE nem RETURNING, a regra de leitura não entra: quem barra é a de alteração.

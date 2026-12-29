@@ -24,6 +24,8 @@ type Cliente = ReturnType<typeof clienteDoApp>;
 
 // T01: a Ana, com login verdadeiro e sessão aprovada, tenta alcançar o ambiente do Bruno.
 describe('isolamento entre ambientes', () => {
+  const familia = randomUUID();
+  const outra = randomUUID();
   const casa = randomUUID();
   const sitio = randomUUID();
   let admin: ReturnType<typeof conectarAoBanco>;
@@ -48,11 +50,15 @@ describe('isolamento entre ambientes', () => {
     await admin.begin(async (tx) => {
       await tx`insert into public.profiles (auth_user_id, nome) values
         (${ana.id}, 'Ana Fictícia'), (${bruno.id}, 'Bruno Fictício'), (${caio.id}, 'Caio Fictício')`;
-      await tx`insert into public.workspaces (id, nome, owner_id) values
-        (${casa}, 'Casa Fictícia', ${ana.id}), (${sitio}, 'Sítio Fictício', ${bruno.id})`;
-      await tx`insert into public.workspace_members (workspace_id, user_id, role) values
-        (${casa}, ${ana.id}, 'proprietario'), (${sitio}, ${bruno.id}, 'proprietario'),
-        (${casa}, ${caio.id}, 'membro'), (${sitio}, ${caio.id}, 'membro')`;
+      await tx`insert into public.companies (id, nome) values
+        (${familia}, 'Família Fictícia'), (${outra}, 'Outra Fictícia')`;
+      await tx`insert into public.company_members (company_id, user_id, role) values
+        (${familia}, ${ana.id}, 'administrador'), (${outra}, ${bruno.id}, 'administrador'),
+        (${familia}, ${caio.id}, 'membro'), (${outra}, ${caio.id}, 'membro')`;
+      await tx`insert into public.workspaces (id, nome, company_id) values
+        (${casa}, 'Casa Fictícia', ${familia}), (${sitio}, 'Sítio Fictício', ${outra})`;
+      await tx`insert into public.workspace_members (workspace_id, user_id) values
+        (${casa}, ${caio.id}), (${sitio}, ${caio.id})`;
     });
     app = await entrarComo(ana);
     token = (await app.auth.getSession()).data.session!.access_token;
@@ -120,7 +126,7 @@ describe('isolamento entre ambientes', () => {
     it('trocar o workspace_id pelo de Bruno não devolve nada', async () => {
       expect(await pedirAmbiente(casa)).toEqual({
         ambientes: [{ nome: 'Casa Fictícia' }],
-        vinculos: 2,
+        vinculos: 1,
       });
       const nada = { ambientes: [], vinculos: 0 };
       expect(await pedirAmbiente(sitio)).toEqual(nada);
@@ -131,7 +137,7 @@ describe('isolamento entre ambientes', () => {
     it('sem nenhum filtro, a consulta só traz o ambiente e o perfil de quem pediu', async () => {
       expect(await semFiltro(comoAna)).toEqual({
         ambientes: [casa],
-        vinculos: [casa, casa],
+        vinculos: [casa],
         perfis: [ana.id],
       });
     });
@@ -159,7 +165,7 @@ describe('isolamento entre ambientes', () => {
       const criar = comoUsuario(
         comoAna,
         (tx) =>
-          tx.insert(workspaceMembers).values({ workspaceId: sitio, userId: ana.id, role: 'admin' }),
+          tx.insert(workspaceMembers).values({ workspaceId: sitio, userId: ana.id }),
         banco,
       );
       await expect(criar).rejects.toMatchObject({ cause: { code: PERMISSAO_NEGADA } });
@@ -188,7 +194,7 @@ describe('isolamento entre ambientes', () => {
       } finally {
         await admin`update private.user_devices set revoked_at = null where id = ${dispositivo}`;
       }
-      expect(await pedirAmbiente(casa)).toMatchObject({ vinculos: 2 });
+      expect(await pedirAmbiente(casa)).toMatchObject({ vinculos: 1 });
     });
   });
 
@@ -222,7 +228,7 @@ describe('isolamento entre ambientes', () => {
         ],
         banco,
       );
-      expect(depois.map((linha) => linha.userId)).toEqual([bruno.id]);
+      expect(depois).toEqual([]);
       expect(restauradas).toEqual([]);
 
       const [linha] = await admin`
@@ -246,7 +252,7 @@ describe('isolamento entre ambientes', () => {
           (select attname from pg_attribute where attrelid = c.oid and attnum = 1) as coluna
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
         where n.nspname in ('public', 'private') and c.relkind in ('r', 'p', 'v')`;
-      expect(tabelas.length).toBeGreaterThanOrEqual(11);
+      expect(tabelas.length).toBeGreaterThanOrEqual(13);
 
       for (const cliente of clientes()) {
         for (const { schema, nome, coluna } of tabelas) {
@@ -293,7 +299,7 @@ describe('isolamento entre ambientes', () => {
           },
           body: JSON.stringify({ query: '{ __schema { types { name } } }' }),
         });
-        expect(await resposta.text()).not.toMatch(/workspace|profile|device|audit/i);
+        expect(await resposta.text()).not.toMatch(/workspace|compan|profile|device|audit/i);
       }
     });
   });

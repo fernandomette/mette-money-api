@@ -6,7 +6,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local client_min_messages = warning;
 
-select plan(15);
+select plan(14);
 
 -- A coluna que diz de qual ambiente é a linha: `workspace_id` ou, na própria `workspaces`, o `id`.
 create temp view tabelas as
@@ -46,7 +46,16 @@ create temp view problemas as
   select t.nome, format('a regra %s não confere o ambiente', p.polname)
   from tabelas t join pg_policy p on p.polrelid = t.oid,
        unnest(array[pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)]) as condicao
-  where condicao !~ 'ANY \(ARRAY\( SELECT private\.ambientes_liberados\('
+  -- A própria `workspaces` também usa a companhia: criar um ambiente e reativar um inativo.
+  where condicao !~ (case when t.oid = 'public.workspaces'::regclass
+    then 'ANY \(ARRAY\( SELECT private\.(ambientes_liberados|companhias_liberadas)\('
+    else 'ANY \(ARRAY\( SELECT private\.ambientes_liberados\(' end)
+  union all
+  -- Nas outras, liberar pela companhia mostraria os dados de um ambiente inativo.
+  select t.nome, format('a regra %s libera pela companhia, sem passar pelo ambiente', p.polname)
+  from tabelas t join pg_policy p on p.polrelid = t.oid
+  where t.oid <> 'public.workspaces'::regclass
+    and concat(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) ~ 'companhias_liberadas'
   union all
   select t.nome, format('a regra %s mostra linha apagada', p.polname)
   from tabelas t join pg_policy p on p.polrelid = t.oid
@@ -58,6 +67,8 @@ select ok((select count(*) >= 3 from tabelas), 'a conferência encontrou as tabe
 -- Prova de que cada problema seria apontado em uma tabela futura.
 create table public.conta_errada (id uuid primary key, workspace_id text, deleted_at timestamptz);
 create policy sem_ambiente on public.conta_errada for select to app_backend using (id is not null);
+create policy pela_companhia on public.conta_errada for update to app_backend
+  using (id = any (array(select private.ambientes_liberados())) or id = any (array(select private.companhias_liberadas())));
 create table public.lancamento_errado (
   id uuid primary key,
   workspace_id uuid not null references public.workspaces (id),
@@ -73,6 +84,7 @@ select set_eq(
     ('conta_errada', 'a auditoria não guarda o ambiente'),
     ('conta_errada', 'a regra sem_ambiente não confere o ambiente'),
     ('conta_errada', 'a regra sem_ambiente mostra linha apagada'),
+    ('conta_errada', 'a regra pela_companhia libera pela companhia, sem passar pelo ambiente'),
     ('lancamento_errado', 'falta a chave única (workspace_id, id)'),
     ('lancamento_errado', 'a chave lancamento_errado_convite_id_fkey não leva o ambiente'),
     ('lancamento_errado', 'a auditoria não guarda o ambiente'),
@@ -112,10 +124,11 @@ create function pg_temp.id(sufixo text) returns uuid language sql immutable as $
 $$;
 insert into auth.users (id, email) values (pg_temp.id('a'), 'ana@exemplo.test'), (pg_temp.id('b'), 'bruno@exemplo.test');
 insert into public.profiles (auth_user_id, nome) values (pg_temp.id('a'), 'Ana Fictícia'), (pg_temp.id('b'), 'Bruno Fictício');
-insert into public.workspaces (id, nome, owner_id) values
-  (pg_temp.id('1'), 'Casa Fictícia', pg_temp.id('a')), (pg_temp.id('2'), 'Sítio Fictício', pg_temp.id('b'));
-insert into public.workspace_members (workspace_id, user_id, role) values
-  (pg_temp.id('1'), pg_temp.id('a'), 'proprietario'), (pg_temp.id('2'), pg_temp.id('b'), 'proprietario');
+insert into public.companies (id, nome) values (pg_temp.id('f1'), 'Família Fictícia'), (pg_temp.id('f2'), 'Outra Fictícia');
+insert into public.company_members (company_id, user_id, role) values
+  (pg_temp.id('f1'), pg_temp.id('a'), 'administrador'), (pg_temp.id('f2'), pg_temp.id('b'), 'administrador');
+insert into public.workspaces (id, nome, company_id) values
+  (pg_temp.id('1'), 'Casa Fictícia', pg_temp.id('f1')), (pg_temp.id('2'), 'Sítio Fictício', pg_temp.id('f2'));
 insert into public.conta_exemplo (id, workspace_id) values (pg_temp.id('c1'), pg_temp.id('1')), (pg_temp.id('c2'), pg_temp.id('2'));
 
 select lives_ok(
@@ -129,20 +142,14 @@ from (values
   ('nem passa a usar depois', $$ update public.lancamento_exemplo set conta_id = pg_temp.id('c2') $$),
   ('nem muda de ambiente levando a conta', $$ update public.lancamento_exemplo set workspace_id = pg_temp.id('2') $$),
   ('conta com lançamento não muda de ambiente',
-    $$ update public.conta_exemplo set workspace_id = pg_temp.id('2') where id = pg_temp.id('c1') $$),
-  -- O mesmo, com as tabelas que já existem.
-  ('proprietário de um ambiente precisa ser membro dele, não de outro',
-    $$ update public.workspaces set owner_id = pg_temp.id('b') where id = pg_temp.id('1');
-       set constraints all immediate $$)
+    $$ update public.conta_exemplo set workspace_id = pg_temp.id('2') where id = pg_temp.id('c1') $$)
 ) as t(caso, comando);
 
 -- Com muitas linhas de outros ambientes, a regra ainda usa o índice (workspace_id, id).
 grant app_backend to postgres with set true;
 grant select, insert on public.conta_exemplo to app_backend;
-insert into public.workspaces (id, nome, owner_id)
-  select pg_temp.id((1000 + n)::text), 'Casa Fictícia', pg_temp.id('a') from generate_series(1, 100) as n;
-insert into public.workspace_members (workspace_id, user_id, role)
-  select pg_temp.id((1000 + n)::text), pg_temp.id('a'), 'proprietario' from generate_series(1, 100) as n;
+insert into public.workspaces (id, nome, company_id)
+  select pg_temp.id((1000 + n)::text), 'Casa Fictícia', pg_temp.id('f1') from generate_series(1, 100) as n;
 alter table public.conta_exemplo disable trigger auditar;
 insert into public.conta_exemplo (workspace_id)
   select pg_temp.id((1000 + n % 100 + 1)::text) from generate_series(1, 20000) as n;

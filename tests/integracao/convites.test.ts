@@ -12,6 +12,7 @@ const SCHEMA_NAO_EXPOSTO = 'PGRST106';
 const FUNCAO_NAO_ENCONTRADA = 'PGRST202';
 
 describe('ambientes e convites', () => {
+  const companhiaId = randomUUID();
   const ambienteId = randomUUID();
   let sql: ReturnType<typeof conectarAoBanco>;
   let ana: UsuarioFicticio;
@@ -24,10 +25,11 @@ describe('ambientes e convites', () => {
     await sql.begin(async (tx) => {
       await tx`insert into public.profiles (auth_user_id, nome)
                values (${ana.id}, 'Ana Fictícia'), (${bruno.id}, 'Bruno Fictício')`;
-      await tx`insert into public.workspaces (id, nome, owner_id)
-               values (${ambienteId}, 'Casa Fictícia', ${ana.id})`;
-      await tx`insert into public.workspace_members (workspace_id, user_id, role)
-               values (${ambienteId}, ${ana.id}, 'proprietario')`;
+      await tx`insert into public.companies (id, nome) values (${companhiaId}, 'Família Fictícia')`;
+      await tx`insert into public.company_members (company_id, user_id, role)
+               values (${companhiaId}, ${ana.id}, 'administrador')`;
+      await tx`insert into public.workspaces (id, nome, company_id)
+               values (${ambienteId}, 'Casa Fictícia', ${companhiaId})`;
     });
   });
 
@@ -69,16 +71,18 @@ describe('ambientes e convites', () => {
       }
     }
 
-    const vinculos = await sql`select role, status from public.workspace_members
-                               where workspace_id = ${ambienteId} and user_id = ${bruno.id}`;
-    expect([...vinculos]).toEqual([{ role: 'membro', status: 'ativo' }]);
+    const vinculos = await sql`
+      select c.role, c.status, w.workspace_id from public.company_members c
+      join public.workspace_members w using (user_id)
+      where c.company_id = ${companhiaId} and c.user_id = ${bruno.id}`;
+    expect([...vinculos]).toEqual([{ role: 'membro', status: 'ativo', workspace_id: ambienteId }]);
   });
 
   // As mesmas chamadas que alguém faria com o token do app em mãos.
-  it('pela API, nem a proprietária lê ou altera ambientes e vínculos', async () => {
+  it('pela API, nem a administradora lê ou altera ambientes e vínculos', async () => {
     const sessao = await entrarComo(ana);
 
-    for (const tabela of ['workspaces', 'workspace_members']) {
+    for (const tabela of ['companies', 'company_members', 'workspaces', 'workspace_members']) {
       const { data, error } = await sessao.from(tabela).select('*');
       expect(error?.code).toBe(PERMISSAO_NEGADA);
       expect(data).toBeNull();

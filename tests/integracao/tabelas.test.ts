@@ -33,6 +33,8 @@ describe('tabelas em TypeScript e no banco', () => {
       create function private.sessao_aprovada() returns boolean language sql as 'select false';
       create function private.ambientes_liberados(papeis text[] default '{}') returns setof uuid
         language sql as 'select null::uuid';
+      create function private.companhias_liberadas(papeis text[] default '{}') returns setof uuid
+        language sql as 'select null::uuid';
     `);
     await temporario.unsafe(comandos.slice(primeiraRegra).join('\n'));
   });
@@ -51,12 +53,12 @@ describe('tabelas em TypeScript e no banco', () => {
   });
 
   // O Drizzle não descreve este tipo de chave. Uma nova só entra aqui de propósito.
-  it('só uma chave é conferida no fim da transação, e existe apenas na migration', async () => {
+  it('nenhuma chave é conferida só no fim da transação', async () => {
     const chaves = await real`
       select conname from pg_constraint
       where condeferrable and connamespace in ('public'::regnamespace, 'private'::regnamespace)`;
 
-    expect(chaves.map((chave) => chave.conname)).toEqual(['workspaces_owner_e_proprietario']);
+    expect(chaves.map((chave) => chave.conname)).toEqual([]);
   });
 });
 

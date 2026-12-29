@@ -122,8 +122,8 @@ select set_eq(
     select nome || '.' || coluna from auditadas, unnest(permitidas) as coluna
     where coluna ~ 'hash|token|secret|senha|password|credential|code|session|mail|nome|browser|telefone|documento'
   $$,
-  array['workspaces.nome'],
-  'nenhuma coluna de segredo ou dado pessoal é permitida, só o nome do ambiente'
+  array['companies.nome', 'workspaces.nome'],
+  'nenhuma coluna de segredo ou dado pessoal é permitida, só o nome da companhia e o do ambiente'
 );
 -- As que o `app_backend` executa estão listadas em app_backend.test.sql.
 select is_empty(
@@ -168,11 +168,12 @@ select results_eq(
 
 select pg_temp.agir('a');
 select set_config('app.request_id', '00000000-0000-4000-8000-0000000000e1', true);
-insert into public.workspaces (id, nome, owner_id, created_by, updated_by, deleted_by) values
-  ('00000000-0000-4000-8000-000000000001', 'Casa Fictícia', '00000000-0000-4000-8000-00000000000a',
+insert into public.companies (id, nome) values ('00000000-0000-4000-8000-0000000000f1', 'Família Fictícia');
+insert into public.workspaces (id, nome, company_id, created_by, updated_by, deleted_by) values
+  ('00000000-0000-4000-8000-000000000001', 'Casa Fictícia', '00000000-0000-4000-8000-0000000000f1',
    '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000b');
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a', 'proprietario');
+insert into public.workspace_members (workspace_id, user_id) values
+  ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a');
 
 create temp view autores as
   select right(created_by::text, 1) as criou, right(updated_by::text, 1) as alterou, right(deleted_by::text, 1) as apagou,

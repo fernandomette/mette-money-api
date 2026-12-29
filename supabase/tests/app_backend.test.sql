@@ -42,8 +42,8 @@ select set_eq(
       and c.relkind in ('r', 'p', 'v', 'm')
       and has_table_privilege('app_backend', c.oid, p.permissao)
   $$,
-  array['profiles: select', 'workspaces: select', 'workspace_members: select'],
-  'em tabelas inteiras, só lê perfis, ambientes e vínculos'
+  array['profiles: select', 'companies: select', 'company_members: select', 'workspaces: select', 'workspace_members: select'],
+  'em tabelas inteiras, só lê perfis, companhias, ambientes e vínculos'
 );
 select set_eq(
   $$
@@ -55,8 +55,12 @@ select set_eq(
       and c.relkind in ('r', 'p', 'v', 'm')
       and has_column_privilege('app_backend', c.oid, a.attnum, p.permissao)
   $$,
-  array['profiles.nome: update', 'workspace_members.status: update', 'workspace_members.deleted_at: update'],
-  'em colunas, só altera o nome do perfil e pausa ou remove vínculos'
+  array['profiles.nome: update',
+    'company_members.status: update', 'company_members.deleted_at: update',
+    'workspace_members.status: update', 'workspace_members.deleted_at: update',
+    'workspaces.company_id: insert', 'workspaces.nome: insert', 'workspaces.base_currency: insert',
+    'workspaces.timezone: insert', 'workspaces.status: update'],
+  'em colunas, só altera o nome do perfil, pausa ou remove vínculos, cria ambiente e o ativa ou desativa'
 );
 
 -- Executadas só por dentro das regras de RLS: sem entrar em `private`, ele não as chama pelo nome.
@@ -66,8 +70,8 @@ select set_eq(
     where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
       and has_function_privilege('app_backend', oid, 'execute')
   $$,
-  array['private.sessao_aprovada()', 'private.ambientes_liberados(text[])'],
-  'em funções, só as duas que conferem o acesso ao ambiente'
+  array['private.sessao_aprovada()', 'private.ambientes_liberados(text[])', 'private.companhias_liberadas(text[])'],
+  'em funções, só as três que conferem o acesso'
 );
 
 select is_empty(
