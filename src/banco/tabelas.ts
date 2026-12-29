@@ -48,7 +48,7 @@ const controle = {
   updatedAt: instante('updated_at')
     .notNull()
     .defaultNow()
-    .$onUpdate(() => sql`now()` as unknown as Date),
+    .$onUpdate(() => sql`now()`),
   deletedAt: instante('deleted_at'),
   createdBy: uuid('created_by'),
   updatedBy: uuid('updated_by'),

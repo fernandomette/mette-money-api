@@ -20,7 +20,7 @@ import * as tabelas from './tabelas.ts';
 export type { Papel };
 
 /** A hora do banco, para gravar em uma coluna de data. */
-export const AGORA = sql`now()` as unknown as Date;
+export const AGORA = sql`now()`;
 
 type Controle =
   | 'createdAt'
@@ -39,7 +39,10 @@ const CONTROLE: string[] = [
 ] satisfies Controle[];
 
 type ParaCriar<N extends NomeDaTabela> = Omit<(typeof tabelas)[N]['$inferInsert'], Controle>;
-type ParaAlterar<N extends NomeDaTabela> = Omit<Partial<Linha<N>>, Controle>;
+/** Coluna de data também aceita `AGORA`. */
+type ParaAlterar<N extends NomeDaTabela> = {
+  [C in Exclude<keyof Linha<N>, Controle>]?: Linha<N>[C] | (Date extends Linha<N>[C] ? SQL : never);
+};
 /** Só igualdade. `null` procura a coluna vazia. */
 type Filtro<N extends NomeDaTabela> = Partial<Linha<N>>;
 
