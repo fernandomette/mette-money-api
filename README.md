@@ -141,7 +141,7 @@ O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nun
 
 Gatilhos, permissões, funções e chaves conferidas só no fim da transação não cabem na descrição em TypeScript. Para eles, `npm run db:generate -- --custom --name nome_da_mudanca` cria uma migration vazia, com SQL escrito à mão. Migration já aplicada não muda.
 
-**Tabela nova** precisa das seis colunas de controle e dos quatro gatilhos e, se for de um ambiente, da chave composta e das regras de RLS (receitas no [AGENTS.md](AGENTS.md)). Se faltar algum, `npm run db:test` diz qual tabela está incompleta.
+**Tabela nova** precisa das seis colunas de controle e dos quatro gatilhos e, se for de um ambiente, da chave composta e das regras de RLS (receitas na [versão anterior do AGENTS.md](https://github.com/fernandomette/mette-money-api/blob/2ed5ff5/AGENTS.md#acesso-a-dados-d33-a-d35); muda com a D38). Se faltar algum, `npm run db:test` diz qual tabela está incompleta.
 
 ## Isolamento entre ambientes
 

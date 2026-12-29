@@ -101,7 +101,7 @@ Objetivo: tudo o que a máquina consegue provar já está verde. Revisor **não*
 | E3.06 | Varredura de segredos limpa | AUTO | BLOQUEANTE | `npm run check:secrets` |
 | E3.07 | (app) `npx expo-doctor` sem problemas novos | AUTO | IMPORTANTE | `npx expo-doctor` |
 | E3.08 | (api) Migrations aplicam do zero no Supabase local | AUTO | BLOQUEANTE | `npx supabase db reset` |
-| E3.09 | (api) Testes de banco/RLS passam | AUTO | BLOQUEANTE | `npx supabase test db` |
+| E3.09 | (api) Testes de banco passam | AUTO | BLOQUEANTE | `npx supabase test db` |
 | E3.10 | Nenhum teste foi desativado, pulado (`.skip`, `.only`, `todo`) ou teve asserção enfraquecida para passar | AUTO | BLOQUEANTE | `git diff origin/<base>...HEAD` e procurar `\.skip\(|\.only\(|it\.todo` |
 | E3.11 | Nenhuma regra de lint/TS desligada sem justificativa (`eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `any`) | AUTO | IMPORTANTE | Procurar esses termos nas linhas adicionadas |
 
@@ -274,7 +274,7 @@ O revisor **não faz merge** por conta própria fora do fluxo combinado, e nunca
 
 ### Bloqueantes
 - [E4.10] `supabase/migrations/2026..._cartoes.sql:12` - gatilho novo em `cards`: a regra deve ficar no código (D38).
-  Sugestão: adicionar `alter table cards enable row level security;` e política por workspace.
+  Sugestão: mover a regra para o backend (regra ou repositório) e retirar o gatilho da migration.
 
 ### Importantes
 - [E1.11] PR com 900 linhas e dois assuntos. Sugiro separar a refatoração do formulário.
