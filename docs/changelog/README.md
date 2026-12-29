@@ -26,6 +26,7 @@ Antes de abrir o PR `Homolog -> Main`, numa branch a partir da `homolog`:
 
 ```bash
 npm run changelog:release
+npm version minor --no-git-tag-version
 ```
 
-O comando junta os arquivos numa seção nova do `docs/CHANGELOG.md`, com a data de hoje, e apaga os que juntou (para outra data: `npm run changelog:release -- 20/12/2026`). Revise com `git diff` e abra um PR para a `homolog` com o título `chore: changelog da release DD/MM/AAAA`. Depois do merge, abra o `Homolog -> Main`.
+O comando junta os arquivos numa seção nova do `docs/CHANGELOG.md`, com a data de hoje, e apaga os que juntou (para outra data: `npm run changelog:release -- 20/12/2026`). O segundo sobe a versão que a API mostra em `/` (use `patch` se a release só tiver correções). Revise com `git diff` e abra um PR para a `homolog` com o título `chore: changelog da release DD/MM/AAAA`. Depois do merge, abra o `Homolog -> Main`.

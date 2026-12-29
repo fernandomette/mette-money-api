@@ -130,7 +130,7 @@ npm run dev
 2. `db:backend` sorteia uma senha para o usuário `app_backend` e grava no `.env` os valores de que o backend precisa. Rode uma vez por clone e de novo sempre que recriar o banco; cada execução troca a senha.
 3. `dev` liga o backend em <http://127.0.0.1:8888>, sem conta nem login na Netlify.
 
-Para conferir, abra <http://127.0.0.1:8888/api/verificacao>: sem login, a resposta certa é `nao_autenticado` (401).
+Para conferir, abra <http://127.0.0.1:8888>: a resposta mostra que a API está no ar, a versão e o commit. Em <http://127.0.0.1:8888/api/verificacao>, sem login, a resposta certa é `nao_autenticado` (401).
 
 O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nunca deve ser enviado.
 
