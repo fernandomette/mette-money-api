@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { ErroDaApi } from '../src/http/erros.ts';
-import { corpoDoErro } from '../src/http/rota.ts';
+import { errorBody } from '../src/http/rota.ts';
 
 type Funcao = (req: Request) => Promise<Response>;
 
@@ -17,7 +17,7 @@ export async function criarServidor() {
   const rotas = new Map<string, Funcao>();
   for (const arquivo of readdirSync(PASTA).filter((nome) => nome.endsWith('.ts'))) {
     const modulo = await import(new URL(arquivo, PASTA).href);
-    for (const caminho of [modulo.config.path].flat()) rotas.set(caminho, modulo.default);
+    for (const path of [modulo.config.path].flat()) rotas.set(path, modulo.default);
   }
 
   return createServer(async (req, res) => {
@@ -36,7 +36,7 @@ export async function criarServidor() {
             }),
           )
         : Response.json(
-            corpoDoErro(new ErroDaApi(404, 'rota_nao_encontrada', 'Rota não encontrada.')),
+            errorBody(new ErroDaApi(404, 'rota_nao_encontrada', 'Rota não encontrada.')),
             { status: 404 },
           );
       res.writeHead(resposta.status, Object.fromEntries(resposta.headers));

@@ -1,5 +1,5 @@
 import { rota } from '../../src/http/rota.ts';
-import { versao } from '../../src/versao.ts';
+import { version } from '../../src/version.ts';
 
 /**
  * GET / e GET /api: diz que o backend está no ar e em qual versão, sem login. Não consulta o banco nem
@@ -8,9 +8,9 @@ import { versao } from '../../src/versao.ts';
  * `commit` vem de COMMIT_REF e fica nulo se a hospedagem não informar.
  */
 export default rota('GET', async () => ({
-  nome: 'Mette Money API',
-  situacao: 'no ar',
-  versao,
+  name: 'Mette Money API',
+  status: 'online',
+  version,
   commit: process.env.COMMIT_REF?.slice(0, 7) || null,
 }));
 

@@ -30,6 +30,13 @@ Front --pedido + token--> Backend (Node, Netlify Functions) --Drizzle--> Postgre
 
 Firebase e Firebird não fazem parte do projeto.
 
+## Nomes em inglês
+
+- **Todo nome criado no código é em inglês:** variável, constante, função, parâmetro, tipo, classe, arquivo, pasta, rota, campo de resposta, código de erro, tabela, coluna e branch.
+- Continuam em português: textos que a pessoa lê na tela, comentários, descrição dos testes, documentação, commits e PRs.
+- Parte do código antigo ainda tem nomes em português. Não copiar esse padrão em nome novo. Trocar os antigos é tarefa própria, em PR separado.
+- Antes de abrir o PR, conferir no diff se algum nome novo ficou em português.
+
 ## Regras no código, não no banco (D38)
 
 - As tabelas são descritas em `src/banco/tabelas.ts` e o Drizzle Kit gera a migration.

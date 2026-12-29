@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { versao } from '../versao.ts';
+import { version } from '../version.ts';
 import { ErroDaApi } from './erros.ts';
 
 /**
@@ -22,15 +22,15 @@ export function rota(
       return responder(200, await operacao(req, requestId), requestId);
     } catch (erro) {
       const conhecido = erro instanceof ErroDaApi ? erro : erroInterno(erro, requestId);
-      return responder(conhecido.status, corpoDoErro(conhecido), requestId);
+      return responder(conhecido.status, errorBody(conhecido), requestId);
     }
   };
 }
 
 /** O formato de toda resposta de erro, inclusive a de rota que não existe no servidor local. */
-export const corpoDoErro = ({ codigo, message }: ErroDaApi) => ({
+export const errorBody = ({ codigo, message }: ErroDaApi) => ({
   erro: { codigo, mensagem: message },
-  versao,
+  version,
 });
 
 function responder(status: number, corpo: object, requestId: string) {
