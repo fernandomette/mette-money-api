@@ -11,7 +11,7 @@ export default rota('GET', async () => ({
   nome: 'Mette Money API',
   situacao: 'no ar',
   versao,
-  commit: process.env.COMMIT_REF?.slice(0, 7) ?? null,
+  commit: process.env.COMMIT_REF?.slice(0, 7) || null,
 }));
 
 export const config = { path: ['/', '/api'] };

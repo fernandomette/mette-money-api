@@ -18,8 +18,10 @@ describe('página inicial da API', () => {
       expect(resposta.status).toBe(200);
       expect(await resposta.json()).toEqual({ ...esperado, commit: 'abcdef1' });
 
-      vi.stubEnv('COMMIT_REF', undefined);
-      expect(await (await fetch(endereco)).json()).toEqual({ ...esperado, commit: null });
+      for (const semCommit of [undefined, '']) {
+        vi.stubEnv('COMMIT_REF', semCommit);
+        expect(await (await fetch(endereco)).json()).toEqual({ ...esperado, commit: null });
+      }
     } finally {
       await new Promise((pronto) => servidor.close(pronto));
     }
