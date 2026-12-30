@@ -36,6 +36,6 @@ jobs:
         shell: bash # liga o pipefail: se o git falhar, o passo falha
         env:
           # O título vem por variável de ambiente (nunca direto no script) para evitar injeção de comandos.
-          PR_TITULO: ${{ github.event.pull_request.title }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git diff --name-status --no-renames "$BASE...HEAD" | node scripts/changelog.mjs pr
