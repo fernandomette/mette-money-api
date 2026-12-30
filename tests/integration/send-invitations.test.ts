@@ -12,7 +12,7 @@ import {
   openInvitation,
   revokeInvitation,
 } from '../../src/rules/invitations.ts';
-import { changePersonStatus } from '../../src/rules/members.ts';
+import { changeCompanyMemberStatus } from '../../src/rules/members.ts';
 import { hashToken } from '../../src/tokens.ts';
 import { connectToDatabase, createCompany, createPerson, createWorkspace, waitForLock } from './support/database';
 
@@ -131,7 +131,7 @@ describe('enviar convites', () => {
     const attempt = () => invite(ana, family, caio.confirmedEmail!);
 
     await expect(attempt()).rejects.toMatchObject({ code: 'person_already_listed' });
-    await inCompany(ana, family, (r) => changePersonStatus(r, 'companyMembers', caio.userId, 'inactive'), database);
+    await inCompany(ana, family, (r) => changeCompanyMemberStatus(r, caio.userId, 'inactive'), database);
     await expect(attempt()).rejects.toMatchObject({ code: 'person_already_listed' });
     expect(sent).toEqual([]);
 
@@ -270,7 +270,7 @@ describe('enviar convites', () => {
           userId: joined.userId,
           email: joined.confirmedEmail,
           role: 'member',
-          workspaces: [{ id: house, name: 'Casa Fictícia' }],
+          workspaces: [{ id: house, name: 'Casa Fictícia', status: 'active' }],
         }),
       ]),
     );

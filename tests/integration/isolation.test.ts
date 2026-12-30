@@ -6,7 +6,6 @@ import { type Database, createDatabase } from '../../src/database/connection.ts'
 import { asUser, inWorkspace, type Repository } from '../../src/database/repository.ts';
 import { validate } from '../../src/http/errors.ts';
 import { route } from '../../src/http/route.ts';
-import { changePersonStatus, removePerson } from '../../src/rules/members.ts';
 import { approveSession, connectToDatabase, createWorkspace, createCompany, createPerson } from './support/database';
 import { filesClient, appClient, createFixtureUser, signInAs } from './support/users';
 
@@ -237,48 +236,6 @@ describe('isolamento entre ambientes', () => {
 
       await expect(create({ workspaceId: retreat, userId: newcomer.userId })).rejects.toThrow('vêm do contexto');
       expect(await create({ userId: newcomer.userId })).toEqual({ workspaceId: house, userId: newcomer.userId });
-    });
-  });
-
-  describe('administrar os membros do ambiente', () => {
-    const pause = (actor: Identity, workspace: string, target: Identity) =>
-      inWorkspace(actor, workspace, (r) => changePersonStatus(r, 'workspaceMembers', target.userId, 'inactive'), database);
-    const remove = (actor: Identity, workspace: string, target: Identity) =>
-      inWorkspace(actor, workspace, (r) => removePerson(r, 'workspaceMembers', target.userId), database);
-
-    it('membro comum, Super Admin Master sem vínculo e quem é de fora não mudam nada', async () => {
-      const before = [...(await rows(house)), ...(await rows(retreat))];
-
-      for (const action of [pause, remove]) {
-        await expect(action(caio, house, fabio)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(action(mia, house, caio)).rejects.toMatchObject({ code: 'workspace_not_found' });
-        await expect(action(ana, retreat, caio)).rejects.toMatchObject({ code: 'workspace_not_found' });
-        // Bruno existe, mas não na Casa.
-        await expect(action(ana, house, bruno)).rejects.toMatchObject({ code: 'person_not_found' });
-      }
-
-      expect([...(await rows(house)), ...(await rows(retreat))]).toEqual(before);
-    });
-
-    it('administrador tira e devolve o ambiente de um membro, só na própria companhia', async () => {
-      const newcomer = await createPerson(admin);
-      for (const [company, workspace] of [[family, house], [other, retreat]]) {
-        await admin`insert into public.company_members (company_id, user_id)
-                    values (${company}, ${newcomer.userId})`;
-        await admin`insert into public.workspace_members (workspace_id, user_id)
-                    values (${workspace}, ${newcomer.userId})`;
-      }
-
-      await pause(davi, house, newcomer);
-      expect(await openable(newcomer)).toEqual(['retreat']);
-      await inWorkspace(davi, house, (r) => changePersonStatus(r, 'workspaceMembers', newcomer.userId, 'active'), database);
-      expect(await openable(newcomer)).toEqual(['house', 'retreat']);
-      await remove(davi, house, newcomer);
-      expect(await openable(newcomer)).toEqual(['retreat']);
-
-      const [row] = await admin`select deleted_by from public.workspace_members
-                                  where workspace_id = ${house} and user_id = ${newcomer.userId}`;
-      expect(row).toEqual({ deleted_by: davi.userId });
     });
   });
 

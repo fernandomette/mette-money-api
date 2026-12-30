@@ -165,7 +165,7 @@ Além dos dois papéis abaixo existe o Super Admin Master, que cuida do sistema 
 - Companhia sem administrador: os membros continuam nos ambientes liberados.
 - O Super Admin Master não lê dados financeiros de companhia alheia nem entra nela sem convite de um administrador. O painel dele ainda não existe.
 
-As regras estão em `src/rules` e os casos, em `tests/integration/companies.test.ts`. A gestão de quem já está na lista (habilitar, desativar, mudar o tipo e os ambientes) entra no card [#89](https://github.com/fernandomette/mette-money-api/issues/89).
+As regras estão em `src/rules` e os casos, em `tests/integration/companies.test.ts`. Quem já está na lista é gerido no cadastro, sem convite: veja "Gestão de usuários da companhia".
 
 ## Convite e cadastro
 
@@ -179,7 +179,7 @@ Não existe cadastro público: só entra quem recebeu convite.
 |---|---|---|
 | `POST /api/invitations` | Administrador da companhia | Convida. Cancela o convite anterior do mesmo e-mail nesta companhia |
 | `POST /api/invitations/revoke` | Administrador da companhia | Cancela um convite pendente |
-| `GET /api/company-users?companyId=` | Administrador da companhia | Lista as pessoas e, separados, os convites pendentes, revogados e vencidos |
+| `GET /api/company-users?companyId=` | Administrador da companhia | Lista as pessoas, os ambientes da companhia e, separados, os convites pendentes, revogados e vencidos |
 | `POST /api/master/invitations` | Super Admin Master | Convida para criar uma companhia, já com o nome |
 | `POST /api/invitations/lookup` | Quem abriu o link | Mostra o convite, sem login |
 | `POST /api/sign-up` | Convidado sem conta | Cria a conta e aceita |
@@ -190,6 +190,22 @@ Não existe cadastro público: só entra quem recebeu convite.
 - Convite é só para quem não está na lista da companhia. Depois, o acesso muda no cadastro da pessoa.
 - Se nenhum ambiente do convite estiver ativo quando o link for aberto, o convite é revogado.
 - Senha: mínimo de 8 caracteres, com maiúscula, minúscula, número e caractere especial.
+
+## Gestão de usuários da companhia
+
+Só o administrador da companhia usa estas rotas, só na companhia dele e nunca sobre si mesmo. Todas valem já na chamada seguinte da pessoa.
+
+| Rota | Corpo | O que faz |
+|---|---|---|
+| `POST /api/company-users/status` | `companyId`, `userId`, `status` (`active` ou `inactive`) | Habilita ou desativa a pessoa. Ela continua na lista e mantém o tipo e os ambientes |
+| `POST /api/company-users/role` | `companyId`, `userId`, `role` e, para `member`, `workspaceIds` | Troca o tipo. Quem vira membro fica só com os ambientes enviados |
+| `POST /api/company-users/workspaces` | `companyId`, `userId`, `workspaceIds` | Habilita os ambientes enviados e desabilita os outros |
+
+- `workspaceIds` é sempre a lista completa e pode ser vazia. Ambiente inativo pode entrar nela: o acesso começa quando ele voltar.
+- Quem o Super Admin Master desativou no sistema inteiro só volta por ele. Na lista, essa situação aparece em `accountStatus`.
+- Dois pedidos ao mesmo tempo sobre a mesma pessoa entram um depois do outro, cada um por inteiro. Se o primeiro tirou o acesso de quem fez o segundo, o segundo é recusado.
+
+Os casos estão em `tests/integration/company-users.test.ts`.
 
 ## Isolamento entre ambientes
 

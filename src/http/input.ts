@@ -15,6 +15,9 @@ export const Email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 /** Nome de pessoa, companhia ou ambiente. Sem caractere de controle: o banco não guarda o nulo. */
 export const Name = z.string().trim().min(1).max(120).regex(/^\P{Cc}+$/u);
 
+/** Ambientes escolhidos em uma lista. Em minúsculas, como o banco devolve. */
+export const WorkspaceIds = z.array(z.uuid().toLowerCase()).max(100);
+
 /** O formato de `generateToken`. */
 export const Token = z.string().regex(/^[0-9a-f]{64}$/);
 

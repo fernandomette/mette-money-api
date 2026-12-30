@@ -147,7 +147,7 @@ describe('autoria e auditoria pelo repositório', () => {
     await attempt(database.update(auditLogs).set({ actorId: null }).execute());
     await attempt(database.delete(auditLogs).execute());
     await attempt(database.delete(securityEvents).execute());
-    await attempt(database.update(companyMembers).set({ role: 'company_admin' }).execute());
+    await attempt(database.update(companyMembers).set({ userId: ana.userId }).execute());
   });
 
   it('operação desfeita não deixa mudança nem registro', async () => {
