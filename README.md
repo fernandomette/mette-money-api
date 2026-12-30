@@ -127,12 +127,14 @@ npm run dev
 ```
 
 1. `db:migrate` aplica no banco local as migrations que ainda faltam.
-2. `db:backend` sorteia uma senha para o usuário `app_backend` e grava no `.env` os valores de que o backend precisa. Rode uma vez por clone e de novo sempre que recriar o banco; cada execução troca a senha.
+2. `db:backend` sorteia uma senha para o usuário `app_backend` e grava no `.env` da pasta principal os valores de que o backend precisa. Rode uma vez por clone e de novo sempre que recriar o banco; cada execução troca a senha.
 3. `dev` liga o backend em <http://127.0.0.1:8888>, sem conta nem login na Netlify.
 
 Para conferir, abra <http://127.0.0.1:8888>: a resposta mostra que a API está no ar, a versão e o commit. Em <http://127.0.0.1:8888/api/me>, sem login, a resposta certa é `unauthenticated` (401), também com a versão.
 
 O `.env` é o único arquivo de configuração local. É ignorado pelo Git e nunca deve ser enviado.
+
+**Várias pastas, um `.env`:** quem usa `git worktree` para ter uma pasta por branch não copia nada. O arquivo fica só na pasta principal, a do clone, e os comandos o acham a partir de qualquer pasta. Depois de `db:backend`, reinicie o backend que estiver ligado.
 
 ## Mudar uma tabela
 
@@ -236,7 +238,7 @@ O `request_id` é o mesmo do cabeçalho `x-request-id` da resposta e do log de e
 | `npm run db:start` / `db:stop` / `db:status` | Liga, desliga e mostra o Supabase local |
 | `npm run dev` | Backend local em <http://127.0.0.1:8888> |
 | `npm run db:migrate` | Aplica no banco local as migrations novas |
-| `npm run db:backend` | Sorteia a senha local do `app_backend` e grava no `.env` |
+| `npm run db:backend` | Sorteia a senha local do `app_backend` e grava no `.env` da pasta principal |
 | `npm run db:generate` | Gera a migration a partir das tabelas em TypeScript |
 | `npm run typecheck` | Confere os tipos (TypeScript) |
 | `npm run db:test` | Testes do banco (estrutura, restrições e permissões), em pgTAP; exige o Supabase local ligado |

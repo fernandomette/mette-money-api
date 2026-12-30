@@ -139,6 +139,16 @@ await asUser(identity, (repository) => repository.read('profiles', ['name']));
 - Movimento conciliado é estornado. Sair da conta passa pelo backend, que encerra a linha de `device_sessions` (`revoked_at`); linha encerrada não reabre.
 - Limite aceito: mudança feita direto no banco, fora do backend, não gera autor nem auditoria. Por isso, dado só muda pelo backend.
 
+**Banco local e `.env` (valem para todas as conversas e pastas):**
+
+- O banco local é um só, e o `.env` também: fica na pasta principal do repositório, a do clone, nunca nas pastas de branch (`git worktree`). `npm run dev`, `npm run db:backend` e `npm run test:integration` o acham sozinhos, de qualquer pasta (`scripts/env-file.ts`).
+- Pasta nova não precisa de `.env`: só `npm ci`. Não crie, não copie e não leia um `.env` dentro dela.
+- Para ver onde ele está: `git worktree list` mostra a pasta principal na primeira linha.
+- `npm run db:backend` troca a senha para todo mundo. Rode só depois de recriar o banco, e então reinicie o backend que estiver ligado. Falha de senha do `app_backend` quer dizer que o banco foi recriado sem ele.
+- Recriar o banco apaga os dados de todas as pastas: só com autorização do responsável.
+- O `.env` tem segredos: não mostre os valores na conversa, em log, em PR nem em nota para outra conversa. Diga só onde ele fica.
+- Branch com migrations diferentes das do banco pode falhar: primeiro traga a `homolog` para a branch.
+
 Storage e Realtime continuam fechados.
 
 ## Compatibilidade com o frontend
@@ -171,7 +181,7 @@ Branches permanentes: `main` (produção) e `homolog` (homologação). Ambas pro
 npm run db:start            # Supabase local (Docker)
 npm run db:status           # URLs e chaves locais
 npm run db:migrate          # aplica as migrations novas no banco local
-npm run db:backend          # sorteia a senha local do app_backend e grava no .env
+npm run db:backend          # sorteia a senha local do app_backend e grava no .env da pasta principal
 npm run dev                 # backend em http://127.0.0.1:8888
 npm run db:generate -- --name <nome>            # migration com a diferença das tabelas
 npm run db:generate -- --custom --name <nome>   # migration vazia, para SQL à mão

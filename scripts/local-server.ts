@@ -2,12 +2,13 @@
 // login: cada arquivo de netlify/functions vira uma rota, no endereço do `config.path` dele.
 
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { ApiError } from '../src/http/errors.ts';
 import { errorBody } from '../src/http/route.ts';
+import { findEnvFile } from './env-file.ts';
 
 type Handler = (req: Request) => Promise<Response>;
 
@@ -50,6 +51,9 @@ export async function createLocalServer() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = 8888;
+  const envFile = findEnvFile();
+  if (!existsSync(envFile)) throw new Error(`Falta o arquivo ${envFile}. Rode \`npm run db:backend\`.`);
+  process.loadEnvFile(envFile);
   // Mostrado em `/`: ajuda a saber qual versão do código está ligada. Sem Git ou fora de um repositório,
   // `spawnSync` não lança erro: o commit só fica vazio, e o servidor liga do mesmo jeito.
   const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
