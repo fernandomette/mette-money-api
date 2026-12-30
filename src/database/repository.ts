@@ -7,12 +7,12 @@ import type { Identity } from '../authentication.ts';
 import { readConfig } from '../config.ts';
 import { ApiError } from '../http/errors.ts';
 import {
+  accountStatus,
+  allowedCompanies,
   allowedWorkspaces,
   companyOfActiveWorkspace,
-  allowedCompanies,
-  type Role,
   isSessionApproved,
-  accountStatus,
+  type Role,
 } from './access.ts';
 import { type Database, createDatabase, type Transaction } from './connection.ts';
 import { type Column, type Row, type TableName, TABLE_RULES } from './table-rules.ts';
