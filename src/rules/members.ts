@@ -103,13 +103,16 @@ async function replaceWorkspaces(repository: Repository, userId: string, workspa
     throw new ApiError(404, 'workspace_not_found', 'Ambiente não encontrado.');
   }
 
+  // Só abre o ambiente em que algo muda.
+  const links = await repository.workspaceLinks(userId);
+  const current = new Map(links.map(({ workspaceId, status }) => [workspaceId, status]));
   for (const { id } of companyWorkspaces) {
-    const workspace = await repository.openWorkspace(id);
-    const [current] = await workspace.read('workspaceMembers', ['status'], { userId });
     const status = chosen.has(id) ? 'active' : 'inactive';
-    if (current && current.status !== status) {
+    if ((current.get(id) ?? 'inactive') === status) continue;
+    const workspace = await repository.openWorkspace(id);
+    if (current.has(id)) {
       await workspace.update('workspaceMembers', { status }, { userId });
-    } else if (!current && status === 'active') {
+    } else {
       await workspace.create('workspaceMembers', { userId });
     }
   }

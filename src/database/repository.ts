@@ -277,6 +277,28 @@ export class Repository {
     }));
   }
 
+  /**
+   * Os vínculos desta pessoa com os ambientes da companhia que está aberta, ativos ou não, em uma consulta
+   * só. Ambiente inativo também vem.
+   */
+  async workspaceLinks(userId: string) {
+    this.requireRole('company_admin');
+    if (this.#context?.type !== 'company') throw new Error('workspaceLinks: abra a companhia antes.');
+    const { workspaceMembers, workspaces } = tables;
+    return this.#tx
+      .select({ workspaceId: workspaceMembers.workspaceId, status: workspaceMembers.status })
+      .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+      .where(
+        and(
+          eq(workspaces.companyId, this.#context.id),
+          isNull(workspaces.deletedAt),
+          eq(workspaceMembers.userId, userId),
+          isNull(workspaceMembers.deletedAt),
+        ),
+      );
+  }
+
   #requireWriteAccess() {
     if (!this.#canWrite) throw sessionNotApproved();
   }
