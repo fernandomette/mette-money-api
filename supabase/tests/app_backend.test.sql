@@ -63,7 +63,7 @@ select set_eq(
   $$,
   array[
     'profiles.name: update', 'profiles.updated_at: update', 'profiles.updated_by: update',
-    'company_members.status: update', 'company_members.deleted_at: update', 'company_members.deleted_by: update',
+    'company_members.role: update', 'company_members.status: update', 'company_members.deleted_at: update', 'company_members.deleted_by: update',
     'company_members.updated_at: update', 'company_members.updated_by: update',
     'workspaces.status: update', 'workspaces.deactivated_by: update', 'workspaces.updated_at: update',
     'workspaces.updated_by: update',
@@ -80,7 +80,7 @@ select set_eq(
     'private.device_sessions.revoked_at: update', 'private.device_sessions.updated_at: update',
     'private.device_sessions.updated_by: update'
   ],
-  'em colunas: nunca altera quem criou, o papel, a companhia nem o ambiente da linha'
+  'em colunas: nunca altera quem criou, a pessoa, a companhia nem o ambiente da linha'
 );
 
 select is_empty(

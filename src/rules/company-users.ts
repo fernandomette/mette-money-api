@@ -3,9 +3,11 @@ import type { Repository } from '../database/repository.ts';
 /**
  * Lista de usuários da companhia aberta por `inCompany`. Os convites vêm separados das pessoas, só o mais
  * recente de cada e-mail e só de quem ainda não está na lista. Vencido é o pendente com o prazo no passado.
+ * `workspaces` são todos os ambientes da companhia, inclusive os inativos: as opções para liberar ao membro.
  */
 export async function listCompanyUsers(repository: Repository) {
   const people = await repository.people();
+  const workspaces = await repository.read('workspaces', ['id', 'name', 'status']);
   const invitations = await repository.read('companyInvitations', [
     'id',
     'email',
@@ -26,6 +28,7 @@ export async function listCompanyUsers(repository: Repository) {
     });
   return {
     people,
+    workspaces: workspaces.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     invitations: latest.map(({ id, email, role, workspaceIds, status, expiresAt }) => ({
       id,
       email,

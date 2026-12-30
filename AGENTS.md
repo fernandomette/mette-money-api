@@ -93,8 +93,9 @@ await asUser(identity, (repository) => repository.read('profiles', ['name']));
 - A mesma pessoa pode ter papéis diferentes em companhias diferentes. Nas companhias de que participa, o Super Admin Master segue o papel que tem nelas.
 - A ideia é haver um Super Admin Master só, mas o sistema aceita mais de um. A marca só muda direto no banco.
 - Convite é só para quem ainda não está na lista de usuários da companhia. Quem já está é habilitado, desativado ou muda de tipo no cadastro, sem convite.
-- "Retirar" e "desativar" são a mesma ação: a pessoa continua na lista, inativa, até um administrador habilitá-la.
-- Administrador que vira membro fica só com os ambientes marcados na hora da troca.
+- "Retirar" e "desativar" são a mesma ação: a pessoa continua na lista, inativa, até um administrador da companhia habilitá-la.
+- Administrador da companhia que vira membro fica só com os ambientes marcados na hora da troca.
+- Membro pode ficar sem nenhum ambiente.
 
 **Companhias e papéis (D36, card #79):**
 
@@ -116,6 +117,14 @@ await asUser(identity, (repository) => repository.read('profiles', ['name']));
 - Abrir o link sem nenhum ambiente ativo revoga o convite do membro. Se os ambientes voltarem antes disso, ele vale.
 - Senha: mínimo de 8 caracteres, com maiúscula, minúscula, número e caractere especial. A regra está em `src/http/input.ts` e em `supabase/config.jsonc`: mudou em um, mude no outro.
 - O painel do Super Admin Master abre com `asMaster`, que só alcança tabela com `master: true` nas regras. Nunca marque uma tabela com dado de companhia.
+
+**Gestão de usuários da companhia (card #89):**
+
+- As regras ficam em `src/rules/members.ts`: situação, tipo e ambientes de quem já está na lista. Regra nova sobre a pessoa começa por `lockCompanyMember`: trava o vínculo de quem pede e o da pessoa, na ordem do id, e confere de novo quem pede.
+- Nunca apague linha de `company_members` nem de `workspace_members`: a chave primária impediria a pessoa de voltar. Use `status`; o vínculo que já existe é reaproveitado.
+- `company_members.status` é a situação na companhia; `profiles.status`, no sistema inteiro, só do Super Admin Master. Quem ele desativou não é habilitado pelo administrador da companhia.
+- Ambiente inativo pode ser liberado: o acesso começa quando ele voltar.
+- Em aberto: quem habilita de novo a pessoa que o Super Admin Master retirar só de uma companhia (mette-money-app#24).
 
 **Tabela do ambiente:** tem `workspace_id`, único `(workspace_id, id)` e, na relação com outra tabela do ambiente, chave estrangeira composta com `workspace_id`. Pessoa citada (ex.: titular) aponta para o vínculo dela, não para `profiles`. O teste do card prova que outra companhia e outro ambiente não leem, não criam e não alteram.
 

@@ -4,7 +4,6 @@ import type { Identity } from '../../src/authentication.ts';
 import { type Database, createDatabase } from '../../src/database/connection.ts';
 import { asUser, inCompany, inWorkspace, type Repository } from '../../src/database/repository.ts';
 import { createWorkspace as newWorkspace, changeWorkspaceStatus } from '../../src/rules/workspaces.ts';
-import { changePersonStatus, removePerson } from '../../src/rules/members.ts';
 import { connectToDatabase, createWorkspace, createCompany, createPerson } from './support/database';
 
 // Card #79 (D36; T33, T34 e T35): o papel é da companhia, e uma companhia não enxerga outra.
@@ -231,49 +230,8 @@ describe('companhias e papéis', () => {
     });
   });
 
-  describe('pausar e retirar pessoas da companhia', () => {
-    const pause = (actor: Identity, target: Identity, status: 'active' | 'inactive' = 'inactive') =>
-      within(actor, family, (r) => changePersonStatus(r, 'companyMembers', target.userId, status));
-    const remove = (actor: Identity, target: Identity) =>
-      within(actor, family, (r) => removePerson(r, 'companyMembers', target.userId));
-
-    it('ninguém pausa ou retira a si mesmo nem alguém de outra companhia', async () => {
-      await setUp();
-      const before = await snapshot();
-
-      for (const action of [pause, remove]) {
-        await expect(action(ana, ana)).rejects.toMatchObject({ code: 'own_membership' });
-        const inUpperCase = { ...ana, userId: ana.userId.toUpperCase() };
-        await expect(action(ana, inUpperCase)).rejects.toMatchObject({ code: 'own_membership' });
-        await expect(action(ana, bruno)).rejects.toMatchObject({ code: 'person_not_found' });
-        await expect(action(caio, fabio)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(action(mia, ana)).rejects.toMatchObject({ code: 'company_not_found' });
-      }
-
-      expect(await snapshot()).toEqual(before);
-    });
-
-    it('administrador pausa, reativa e retira membro e outro administrador', async () => {
-      await setUp();
-
-      await pause(davi, caio);
-      expect(await usable(caio)).toEqual([]);
-      await pause(davi, caio, 'active');
-      expect(await usable(caio)).toEqual(['house']);
-      await remove(davi, caio);
-      expect(await usable(caio)).toEqual([]);
-
-      await remove(davi, ana);
-      // Na outra companhia, ela continua.
-      expect(await usable(ana)).toEqual(['retreat']);
-      await expect(within(ana, family, async () => {})).rejects.toMatchObject({ code: 'company_not_found' });
-      // Quem saiu não volta por aqui.
-      await expect(pause(davi, ana, 'active')).rejects.toMatchObject({ code: 'person_not_found' });
-      const [row] = await admin`select deleted_by from public.company_members
-                                  where company_id = ${family} and user_id = ${ana.userId}`;
-      expect(row).toEqual({ deleted_by: davi.userId });
-    });
-
+  // Habilitar, desativar e trocar o tipo estão em company-users.test.ts.
+  describe('vínculos com a companhia', () => {
     it('companhia sem administrador: os membros continuam nos ambientes liberados, e só neles', async () => {
       await setUp();
       await admin`update public.company_members set deleted_at = now()
@@ -283,7 +241,7 @@ describe('companhias e papéis', () => {
       expect(await usable(davi)).toEqual([]);
     });
 
-    it('administrador que vira membro só usa o que for liberado', async () => {
+    it('administrador da companhia que vira membro só usa o que for liberado', async () => {
       await setUp();
       await admin`update public.company_members set role = 'member'
                   where company_id = ${family} and user_id = ${davi.userId}`;

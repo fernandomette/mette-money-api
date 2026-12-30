@@ -11,6 +11,7 @@ As regras técnicas e o fluxo Git estão no `AGENTS.md`, importado acima. Aqui f
 - Pergunta é para responder, não para sair alterando. Mudança grande: explicar antes e esperar o "pode fazer".
 - Regra de negócio não prevista: perguntar, nunca inventar. Trazer todas as dúvidas juntas, com uma recomendação.
 - Dizer com clareza o que foi testado, o que não foi e o que falta.
+- Ao citar um perfil em conversa, plano, PR, documento ou tela, usar sempre o nome completo: **Super Admin Master**, **administrador da companhia** ou **membro**. Nunca só "Master", "admin" ou "administrador".
 - Usar `-`, não travessão, em textos novos.
 
 ## Quem faz o quê

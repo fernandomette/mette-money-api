@@ -226,7 +226,10 @@ export class Repository {
     return rows.length > 0;
   }
 
-  /** As pessoas da companhia que está aberta, ativas ou não, com os ambientes liberados para cada uma. */
+  /**
+   * As pessoas da companhia que está aberta, ativas ou não, com os ambientes liberados para cada uma.
+   * `status` é a situação nesta companhia; `accountStatus`, no sistema inteiro.
+   */
   async people() {
     this.requireRole('company_admin');
     const companyId = (this.#context as { id: string }).id;
@@ -238,13 +241,19 @@ export class Repository {
         email: profiles.email,
         role: companyMembers.role,
         status: companyMembers.status,
+        accountStatus: profiles.status,
       })
       .from(companyMembers)
       .innerJoin(profiles, eq(profiles.authUserId, companyMembers.userId))
       .where(and(eq(companyMembers.companyId, companyId), isNull(companyMembers.deletedAt)))
       .orderBy(profiles.name, companyMembers.userId);
     const allowed = await this.#tx
-      .select({ userId: workspaceMembers.userId, id: workspaces.id, name: workspaces.name })
+      .select({
+        userId: workspaceMembers.userId,
+        id: workspaces.id,
+        name: workspaces.name,
+        status: workspaces.status,
+      })
       .from(workspaceMembers)
       .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
       .where(
@@ -261,7 +270,9 @@ export class Repository {
       // Administrador usa todos: a lista só faz sentido para o membro.
       workspaces:
         person.role === 'member'
-          ? allowed.filter(({ userId }) => userId === person.userId).map(({ id, name }) => ({ id, name }))
+          ? allowed
+              .filter(({ userId }) => userId === person.userId)
+              .map(({ id, name, status }) => ({ id, name, status }))
           : [],
     }));
   }

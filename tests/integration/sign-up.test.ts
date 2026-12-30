@@ -110,7 +110,11 @@ describe('cadastro por convite, pelas rotas', () => {
     });
     const { body } = await call(`/api/company-users?companyId=${companyId}`, undefined, anasToken);
     expect(body.people).toContainEqual(
-      expect.objectContaining({ email, role: 'member', workspaces: [{ id: workspaceId, name: 'Casa Fictícia' }] }),
+      expect.objectContaining({
+        email,
+        role: 'member',
+        workspaces: [{ id: workspaceId, name: 'Casa Fictícia', status: 'active' }],
+      }),
     );
     for (const path of ['/api/sign-up', '/api/invitations/lookup']) {
       const again = path === '/api/sign-up' ? { token, name: 'Outra', password } : { token };
