@@ -1,13 +1,15 @@
 // Libera a entrada do backend no banco local: `npm run db:backend`.
 //
-// Sorteia uma senha para o usuário `app_backend` e grava no `.env` (ignorado pelo Git) os
+// Sorteia uma senha para o usuário `app_backend` e grava no `.env` da pasta principal (ignorado pelo Git) os
 // valores de que o backend precisa. O resto do `.env` não muda. A senha não aparece na tela.
 //
-// Rode uma vez por clone e de novo depois de recriar o banco. Cada execução troca a senha.
+// Rode uma vez por clone e de novo depois de recriar o banco, de qualquer pasta. Cada execução troca a
+// senha para todas as pastas: um backend que já estiver ligado precisa ser reiniciado.
 
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import postgres from 'postgres';
+import { findEnvFile } from './env-file.ts';
 import { readLocalSupabase } from './supabase-local.ts';
 
 const local = readLocalSupabase();
@@ -29,8 +31,9 @@ const url = new URL(local.databaseUrl);
 url.username = 'app_backend';
 url.password = password;
 
-if (!existsSync('.env')) copyFileSync('.env.example', '.env');
-let content = readFileSync('.env', 'utf8');
+const envFile = findEnvFile();
+if (!existsSync(envFile)) copyFileSync('.env.example', envFile);
+let content = readFileSync(envFile, 'utf8');
 for (const [name, value] of Object.entries({
   SUPABASE_URL: local.apiUrl,
   SUPABASE_PUBLISHABLE_KEY: local.publishableKey,
@@ -45,6 +48,6 @@ for (const [name, value] of Object.entries({
     ? content.replace(line, () => `${name}=${value}`)
     : `${content.trimEnd()}\n${name}=${value}\n`;
 }
-writeFileSync('.env', content);
+writeFileSync(envFile, content);
 
-console.log('Pronto: senha nova do app_backend criada e gravada só no .env.');
+console.log(`Pronto: senha nova do app_backend criada e gravada só em ${envFile}.`);
