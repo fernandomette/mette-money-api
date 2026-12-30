@@ -1,43 +1,43 @@
 import { execFileSync } from 'node:child_process';
 
-const HOSTS_LOCAIS = ['127.0.0.1', 'localhost'];
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost'];
 
-export const ehLocal = (url: string) => HOSTS_LOCAIS.includes(new URL(url).hostname);
+export const isLocal = (url: string) => LOCAL_HOSTS.includes(new URL(url).hostname);
 
 /**
  * Pergunta ao próprio Supabase local os endereços e as chaves, para não guardar chave no
  * repositório. Falha se ele estiver desligado ou se algum endereço não for desta máquina.
  */
-export function lerSupabaseLocal() {
-  const status = lerStatus();
-  const exigir = (nome: string) => {
-    const valor = status[nome];
-    if (!valor) throw new Error(`\`supabase status\` não informou ${nome}.`);
-    return valor;
+export function readLocalSupabase() {
+  const status = readStatus();
+  const getRequired = (name: string) => {
+    const value = status[name];
+    if (!value) throw new Error(`\`supabase status\` não informou ${name}.`);
+    return value;
   };
   const local = {
-    apiUrl: exigir('API_URL'),
-    bancoUrl: exigir('DB_URL'),
-    chavePublica: exigir('PUBLISHABLE_KEY'),
-    chaveSecreta: exigir('SECRET_KEY'),
+    apiUrl: getRequired('API_URL'),
+    databaseUrl: getRequired('DB_URL'),
+    publishableKey: getRequired('PUBLISHABLE_KEY'),
+    secretKey: getRequired('SECRET_KEY'),
   };
-  if (!ehLocal(local.apiUrl) || !ehLocal(local.bancoUrl)) {
+  if (!isLocal(local.apiUrl) || !isLocal(local.databaseUrl)) {
     throw new Error('Só funciona com o Supabase local (127.0.0.1).');
   }
   return local;
 }
 
-function lerStatus(): Record<string, string> {
+function readStatus(): Record<string, string> {
   try {
-    const saida = execFileSync(
+    const output = execFileSync(
       process.execPath,
       ['node_modules/supabase/dist/supabase.js', 'status', '--output', 'json'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
-    return JSON.parse(saida);
-  } catch (causa) {
+    return JSON.parse(output);
+  } catch (cause) {
     throw new Error('Supabase local não respondeu. Ligue o Docker e rode `npm run db:start`.', {
-      cause: causa,
+      cause,
     });
   }
 }

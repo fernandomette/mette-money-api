@@ -130,13 +130,13 @@ Objetivo: nada no PR expõe dados, credenciais ou abre brecha de acesso. Em sist
 | ID | Verificação | Tipo | Severidade | Como verificar |
 |---|---|---|---|---|
 | E4.10 | Nenhum gatilho, função SQL, RPC ou regra de RLS nova: a regra fica no código (D38) | AUTO | BLOQUEANTE | Procurar `create (or replace )?(function\|trigger\|policy)\|pgPolicy` nas linhas adicionadas |
-| E4.11 | Acesso negado por padrão: rota e regra só chegam ao banco pelo repositório, que exige o contexto e filtra por companhia e ambiente (D38) | AUTO+MANUAL | BLOQUEANTE | `tests/arquitetura.test.ts` passa e não foi afrouxado; método novo do repositório aplica o mesmo filtro |
+| E4.11 | Acesso negado por padrão: rota e regra só chegam ao banco pelo repositório, que exige o contexto e filtra por companhia e ambiente (D38) | AUTO+MANUAL | BLOQUEANTE | `tests/architecture.test.ts` passa e não foi afrouxado; método novo do repositório aplica o mesmo filtro |
 | E4.12 | O backend valida vínculo ativo, status do usuário, da companhia e do ambiente, e dispositivo aprovado, em um lugar só (D36, D38) | MANUAL | BLOQUEANTE | Ler a conferência de acesso e quem a usa |
-| E4.13 | `workspace_id` nunca é aceito do payload sem validação; identidade vem do login conferido pelo backend | MANUAL | BLOQUEANTE | A rota abre o ambiente com `noAmbiente`? `user_id` e `session_id` saem do mesmo token |
+| E4.13 | `workspace_id` nunca é aceito do payload sem validação; identidade vem do login conferido pelo backend | MANUAL | BLOQUEANTE | A rota abre o ambiente com `inWorkspace`? `user_id` e `session_id` saem do mesmo token |
 | E4.14 | SQL à mão só para permissões do `app_backend` (D38) | AUTO+MANUAL | BLOQUEANTE | Ler as migrations criadas com `--custom` |
 | E4.15 | Nenhuma view com regra de acesso ou de negócio (D38) | AUTO | BLOQUEANTE | Procurar `create .*view` |
 | E4.16 | Chaves estrangeiras compostas `(workspace_id, id)` em relações entre entidades do ambiente | MANUAL | IMPORTANTE | Ler `REFERENCES` |
-| E4.17 | Teste de **acesso cruzado** para o que mudou: usuário do ambiente A não lê/escreve no ambiente B; sessão sem dispositivo aprovado não lê nada | SEMI | BLOQUEANTE | Existe teste novo em `tests/integracao/` cobrindo isso? |
+| E4.17 | Teste de **acesso cruzado** para o que mudou: usuário do ambiente A não lê/escreve no ambiente B; sessão sem dispositivo aprovado não lê nada | SEMI | BLOQUEANTE | Existe teste novo em `tests/integration/` cobrindo isso? |
 | E4.18 | Erros retornam 401/403/409/422 estruturados, sem stack, SQL ou detalhe interno | MANUAL | IMPORTANTE | Ler tratamento de erro |
 | E4.19 | Backend conecta só como `app_backend`: não é dono das tabelas e tem `GRANT` mínimo, sem `DELETE`. `anon` e `authenticated` seguem sem acesso às tabelas (D33) | AUTO+MANUAL | BLOQUEANTE | Procurar `bypassrls`, `owner to`, `grant .* to (anon\|authenticated)` e a conexão usada no código |
 | E4.40 | Nenhum `DELETE` ou `TRUNCATE` em tabela do projeto: nem no código, nem em permissão, nem por `on delete cascade`. (D35) | AUTO | BLOQUEANTE | Procurar `\.delete\(\|delete from\|truncate\|grant .*delete\|on delete cascade` nas linhas adicionadas |
@@ -184,7 +184,7 @@ Objetivo: o dinheiro está certo. Erro aqui é o mais caro do sistema.
 | E5.09 | Impacto em **backup/restauração XLSX** avaliado: entidade/coluna nova entra na exportação e na restauração? | MANUAL | BLOQUEANTE | Descrição do PR responde isso |
 | E5.10 | Nenhuma decisão D01-D38 alterada silenciosamente. Se alterou, há registro da divergência e aprovação | MANUAL | BLOQUEANTE | Comparar com `docs/METTE_MONEY_PROJECT_SPEC.mdx` |
 | E5.11 | O PR respeita a **etapa atual** do roadmap (não adianta trabalho de etapa futura) | MANUAL | IMPORTANTE | `docs/PLANO_DE_EXECUCAO.md` |
-| E5.12 | **Teste de concorrência** na operação crítica: duas chamadas ao mesmo tempo no mesmo registro não duplicam nem corrompem o saldo (D34) | SEMI | BLOQUEANTE | Teste com duas conexões simultâneas em `tests/integracao/` |
+| E5.12 | **Teste de concorrência** na operação crítica: duas chamadas ao mesmo tempo no mesmo registro não duplicam nem corrompem o saldo (D34) | SEMI | BLOQUEANTE | Teste com duas conexões simultâneas em `tests/integration/` |
 
 ---
 
@@ -280,7 +280,7 @@ O revisor **não faz merge** por conta própria fora do fluxo combinado, e nunca
 - [E1.11] PR com 900 linhas e dois assuntos. Sugiro separar a refatoração do formulário.
 
 ### Sugestões
-- [E6.05] `src/features/cartoes/lista.tsx:40` — `TODO` sem issue.
+- [E6.05] `src/features/cards/list.tsx:40` — `TODO` sem issue.
 
 ### O que ficou bom
 - Teste de invariantes de parcelas cobre o centavo residual. 👏

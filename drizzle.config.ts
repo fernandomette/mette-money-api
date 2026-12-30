@@ -5,7 +5,7 @@ import { defineConfig } from 'drizzle-kit';
 // Supabase CLI, com `npm run db:migrate`.
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './src/banco/tabelas.ts',
+  schema: './src/database/tables.ts',
   out: './supabase/migrations',
   // Nome no padrão da Supabase CLI: 20261228120000_nome.sql
   migrations: { prefix: 'supabase' },

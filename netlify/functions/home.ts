@@ -1,4 +1,4 @@
-import { rota } from '../../src/http/rota.ts';
+import { route } from '../../src/http/route.ts';
 import { version } from '../../src/version.ts';
 
 /**
@@ -7,7 +7,7 @@ import { version } from '../../src/version.ts';
  *
  * `commit` vem de COMMIT_REF e fica nulo se a hospedagem não informar.
  */
-export default rota('GET', async () => ({
+export default route('GET', async () => ({
   name: 'Mette Money API',
   status: 'online',
   version,

@@ -18,7 +18,7 @@ function run(args, options = {}) {
     cwd: dir,
     encoding: 'utf8',
     input: options.input ?? '',
-    env: { ...process.env, PR_TITULO: options.title ?? '' },
+    env: { ...process.env, PR_TITLE: options.title ?? '' },
   });
   return { ok: result.status === 0, output: result.stdout + result.stderr };
 }
@@ -82,7 +82,7 @@ describe('changelog pr', () => {
     ['card que edita o CHANGELOG', title, 'A\tdocs/changelog/etapa-01-card-14.md\nM\tdocs/CHANGELOG.md\n', 'Não edite'],
     ['HotFix que edita o CHANGELOG', 'fix: total', 'M\tdocs/CHANGELOG.md\n', 'Não edite'],
     ['lista vazia', title, '', 'vazia'],
-    ['título ausente', '', 'M\ta\n', 'PR_TITULO'],
+    ['título ausente', '', 'M\ta\n', 'PR_TITLE'],
   ])('recusa %s', (_case, prTitle, input, message) => {
     const result = run(['pr'], { title: prTitle, input });
     expect(result.ok).toBe(false);

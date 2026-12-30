@@ -28,7 +28,7 @@ Nenhum dado real, credencial ou chave deve existir neste repositório; se encont
 ## Isolamento entre ambientes
 
 - O backend só abre um ambiente para quem tem perfil, companhia, vínculo e ambiente ativos e uma sessão aprovada em um dispositivo verificado. Usuário e sessão saem do mesmo token e são conferidos juntos.
-- A conferência fica em um arquivo só, `src/banco/acesso.ts`. O filtro por ambiente é aplicado pelo repositório, e um teste recusa consulta feita fora dele.
+- A conferência fica em um arquivo só, `src/database/access.ts`. O filtro por ambiente é aplicado pelo repositório, e um teste recusa consulta feita fora dele.
 - Só o administrador abre a companhia, e por ela não se chega aos dados de dentro dos ambientes.
 - Ser Master não dá acesso a nenhum ambiente, e ele não entra em companhia alheia sem convite de um administrador dela.
 - Chaves estrangeiras compostas impedem relação entre ambientes diferentes.
@@ -45,6 +45,6 @@ Limites conhecidos:
 - Nenhuma exclusão física: o backend não tem permissão de `DELETE` nem `TRUNCATE` em nenhuma tabela.
 - O autor de cada mudança é preenchido pelo repositório, com o usuário do login conferido; quem chama não consegue escolher.
 - Toda alteração feita pelo backend vai para `audit_logs`, na mesma transação. Nessa tabela o backend só inclui: não lê, não altera e não apaga. Cada tabela tem uma lista das colunas que podem ser gravadas: segredos, e-mail e nomes de pessoas e aparelhos ficam de fora.
-- Sair da conta (`POST /api/sair`) encerra a sessão do dispositivo e o login; linha encerrada não volta a valer.
+- Sair da conta (`POST /api/sign-out`) encerra a sessão do dispositivo e o login; linha encerrada não volta a valer.
 
 Limite conhecido: quem administra o banco (dono das tabelas) consegue alterar e apagar linhas direto, sem deixar autor nem auditoria. A proteção vale contra o backend e contra os papéis da API, não contra o administrador.

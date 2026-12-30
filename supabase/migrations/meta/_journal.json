@@ -5,85 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1798484263309,
-      "tag": "20261228185743_base_do_drizzle",
+      "when": 1798588452002,
+      "tag": "20261229235412_initial_schema",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1798484265364,
-      "tag": "20261228185745_papel_app_backend",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1798484267316,
-      "tag": "20261228185747_politicas_do_app_backend",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1798486277948,
-      "tag": "20261228193117_exclusao_logica_autoria_e_auditoria",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1798486346350,
-      "tag": "20261228193226_gatilhos_de_autoria_auditoria_e_exclusao",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1798488346031,
-      "tag": "20261228200546_acesso_aos_ambientes",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1798488351553,
-      "tag": "20261228200551_regras_entre_ambientes",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1798579945884,
-      "tag": "20261229213225_retira_rls",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1798579947975,
-      "tag": "20261229213227_regras_no_codigo",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1798585286237,
-      "tag": "20261229230126_retira_papel_do_dono",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1798585288263,
-      "tag": "20261229230128_companhias",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1798585290261,
-      "tag": "20261229230130_permissoes_das_companhias",
+      "when": 1798588454026,
+      "tag": "20261229235414_backend_role_and_permissions",
       "breakpoints": true
     }
   ]

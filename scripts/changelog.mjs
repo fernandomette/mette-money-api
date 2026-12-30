@@ -3,7 +3,7 @@
 //
 // Uso:
 //   node scripts/changelog.mjs check                 confere nome e conteúdo dos arquivos da pasta
-//   node scripts/changelog.mjs pr                    confere o PR: título em PR_TITULO e a saída de
+//   node scripts/changelog.mjs pr                    confere o PR: título em PR_TITLE e a saída de
 //                                                    `git diff --name-status --no-renames` na entrada padrão
 //   node scripts/changelog.mjs release [DD/MM/AAAA]  junta os arquivos no CHANGELOG.md e os apaga
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -53,8 +53,8 @@ function check() {
 }
 
 function checkPullRequest() {
-  const title = process.env.PR_TITULO ?? '';
-  if (title === '') fail(['Defina o título do PR na variável PR_TITULO.']);
+  const title = process.env.PR_TITLE ?? '';
+  if (title === '') fail(['Defina o título do PR na variável PR_TITLE.']);
   if (title === 'Homolog -> Main' || title === 'sync: Main -> Homolog') {
     console.log('[changelog] OK — release ou sincronização não precisa de arquivo próprio.');
     return;
