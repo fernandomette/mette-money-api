@@ -43,11 +43,12 @@ select set_eq(
       and has_table_privilege('app_backend', c.oid, p.permission)
   $$,
   array[
-    'profiles: select', 'companies: select', 'company_members: select', 'company_members: insert',
+    'profiles: select', 'profiles: insert', 'companies: select', 'companies: insert', 'company_members: select', 'company_members: insert',
     'workspaces: select', 'workspaces: insert', 'workspace_members: select', 'workspace_members: insert',
-    'private.workspace_invitations: select', 'private.device_sessions: select', 'private.audit_logs: insert'
+    'private.company_invitations: select', 'private.company_invitations: insert',
+    'private.company_creation_grants: select', 'private.company_creation_grants: insert', 'private.device_sessions: select', 'private.audit_logs: insert'
   ],
-  'em tabelas inteiras: lê sete, cria ambiente e vínculos e só inclui na auditoria'
+  'em tabelas inteiras: lê oito, cria perfil, companhia, ambiente, vínculos e convites e só inclui na auditoria'
 );
 select set_eq(
   $$
@@ -68,8 +69,12 @@ select set_eq(
     'workspaces.updated_by: update',
     'workspace_members.status: update', 'workspace_members.deleted_at: update', 'workspace_members.deleted_by: update',
     'workspace_members.updated_at: update', 'workspace_members.updated_by: update',
-    'private.workspace_invitations.status: update', 'private.workspace_invitations.updated_at: update',
-    'private.workspace_invitations.updated_by: update',
+    'private.company_invitations.status: update', 'private.company_invitations.updated_at: update',
+    'private.company_invitations.updated_by: update',
+    'private.company_creation_grants.status: update', 'private.company_creation_grants.updated_at: update',
+    'private.company_creation_grants.updated_by: update',
+    'private.user_privileges.auth_user_id: select', 'private.user_privileges.is_master: select',
+    'private.user_privileges.deleted_at: select',
     'private.user_devices.id: select', 'private.user_devices.user_id: select', 'private.user_devices.verified_at: select',
     'private.user_devices.revoked_at: select', 'private.user_devices.deleted_at: select',
     'private.device_sessions.revoked_at: update', 'private.device_sessions.updated_at: update',

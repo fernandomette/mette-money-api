@@ -27,7 +27,8 @@ export const filesClient = () => backendClient().storage;
 /** Cria um usuário fictício já confirmado. Não usa cadastro público, que a especificação proíbe. */
 export async function createFixtureUser(): Promise<FixtureUser> {
   const email = `test-${randomUUID()}@exemplo.test`;
-  const password = randomUUID();
+  // O sorteio dá minúsculas e números; o começo completa a regra da senha.
+  const password = `Aa1!${randomUUID()}`;
   const { data, error } = await backendClient().auth.admin.createUser({
     email,
     password,

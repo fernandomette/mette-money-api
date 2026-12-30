@@ -45,8 +45,8 @@ grant usage on schema public, private to app_backend;
 
 -- `updated_at` e `updated_by` o repositório preenche em toda gravação. `created_at`, `created_by`, chave
 -- primária e ambiente da linha não entram em nenhuma lista: depois de criadas, não mudam.
-grant select, update (name, updated_at, updated_by) on public.profiles to app_backend;
-grant select on public.companies to app_backend;
+grant select, insert, update (name, updated_at, updated_by) on public.profiles to app_backend;
+grant select, insert on public.companies to app_backend;
 grant select, insert, update (status, deleted_at, deleted_by, updated_at, updated_by)
   on public.company_members to app_backend;
 grant select, insert, update (status, deactivated_by, updated_at, updated_by)
@@ -54,8 +54,13 @@ grant select, insert, update (status, deactivated_by, updated_at, updated_by)
 grant select, insert, update (status, deleted_at, deleted_by, updated_at, updated_by)
   on public.workspace_members to app_backend;
 
--- Aceitar convite. O hash do token pode ser procurado, mas não alterado.
-grant select, update (status, updated_at, updated_by) on private.workspace_invitations to app_backend;
+-- Enviar, cancelar e aceitar convite. O hash do token pode ser procurado, mas não alterado.
+grant select, insert, update (status, updated_at, updated_by) on private.company_invitations to app_backend;
+grant select, insert, update (status, updated_at, updated_by)
+  on private.company_creation_grants to app_backend;
+
+-- Saber quem é Super Admin Master. Não há permissão para mudar.
+grant select (auth_user_id, is_master, deleted_at) on private.user_privileges to app_backend;
 
 -- Conferir a sessão aprovada e encerrá-la ao sair. O hash da credencial do aparelho não é lido.
 grant select (id, user_id, verified_at, revoked_at, deleted_at) on private.user_devices to app_backend;
@@ -71,23 +76,19 @@ grant insert on private.audit_logs to app_backend;
 comment on table public.profiles is
   'Perfil e status global. Usuário é inativado, nunca apagado, para preservar o histórico.';
 comment on table private.user_privileges is
-  'Master global. Só muda por acesso administrativo ao banco. Usuário sem registro não é Master.';
+  'Super Admin Master. Só muda por acesso administrativo ao banco. Usuário sem registro não é.';
 comment on table public.companies is
   'Companhia: agrupa ambientes e pessoas. Uma nunca enxerga outra. É inativada, nunca apagada de verdade.';
 comment on table public.company_members is
   'Vínculo de uma pessoa com uma companhia, com o papel dela. Pode não sobrar nenhum administrador.';
 comment on table public.workspaces is
   'Ambiente financeiro. É inativado, nunca apagado, para preservar o histórico.';
-comment on column public.workspaces.owner_id is
-  'Sem uso desde o card #79: quem criou está em created_by. Guardada só como histórico.';
 comment on table public.workspace_members is
   'Ambientes liberados para cada membro da companhia. Administrador não precisa de linha aqui.';
-comment on column public.workspace_members.role is
-  'Sem uso desde o card #79: o papel está em company_members. Guardada só como histórico.';
-comment on table private.workspace_invitations is
-  'Convite de uso único, preso ao e-mail. Vencido é o pendente com expires_at no passado.';
-comment on table private.workspace_creation_grants is
-  'Autorização de uso único para criar um ambiente (D03). O consumo entra no card #6.';
+comment on table private.company_invitations is
+  'Convite de uso único para entrar na companhia, preso ao e-mail. Vencido é o pendente com expires_at no passado.';
+comment on table private.company_creation_grants is
+  'Convite de uso único do Super Admin Master para criar uma companhia, com o nome dela (D36).';
 comment on table private.user_devices is
   'Navegador ou instalação. Só vale com verified_at preenchido e revoked_at vazio.';
 comment on table private.device_sessions is

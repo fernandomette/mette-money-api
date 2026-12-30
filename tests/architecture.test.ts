@@ -55,6 +55,11 @@ describe('só o repositório fala com o banco', () => {
   });
 });
 
+it('a chave secreta só é lida na configuração e usada para criar o login', () => {
+  const users = files.filter((name) => readFileSync(name, 'utf8').includes('SUPABASE_SECRET_KEY'));
+  expect(users.sort()).toEqual(['src/authentication.ts', 'src/config.ts']);
+});
+
 const names = Object.keys(TABLE_RULES) as TableName[];
 const columnsOf = (name: TableName) => getTableColumns(tables[name] as PgTable);
 
@@ -69,7 +74,7 @@ describe('regras de cada tabela', () => {
 
   it('toda tabela com workspace_id é filtrada pelo ambiente e audita de qual ele é', () => {
     const workspaceTables = names.filter((name) => 'workspaceId' in columnsOf(name));
-    expect(workspaceTables).toEqual(['workspaceMembers', 'workspaceInvitations']);
+    expect(workspaceTables).toEqual(['workspaceMembers']);
 
     for (const name of workspaceTables) {
       expect(TABLE_RULES[name].workspace, name).toBe('workspaceId');
@@ -79,7 +84,7 @@ describe('regras de cada tabela', () => {
 
   it('toda tabela com company_id é filtrada pela companhia e audita de qual ela é', () => {
     const companyTables = names.filter((name) => 'companyId' in columnsOf(name));
-    expect(companyTables).toEqual(['companyMembers', 'workspaces']);
+    expect(companyTables).toEqual(['companyMembers', 'workspaces', 'companyInvitations']);
 
     for (const name of companyTables) {
       expect(TABLE_RULES[name].company, name).toBe('companyId');
@@ -91,6 +96,11 @@ describe('regras de cada tabela', () => {
   it('tabela do ambiente não é alcançada pela companhia', () => {
     const workspaceTables = names.filter((name) => 'workspaceId' in columnsOf(name));
     expect(workspaceTables.filter((name) => TABLE_RULES[name].company)).toEqual([]);
+  });
+
+  // D36: ele não vê dado de companhia nenhuma.
+  it('o Super Admin Master só alcança os convites para criar companhia', () => {
+    expect(names.filter((name) => TABLE_RULES[name].master)).toEqual(['companyCreationGrants']);
   });
 
   // Exceção nova só entra aqui de propósito, à vista de quem revisa.

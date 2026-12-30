@@ -1,6 +1,6 @@
 {
-  "id": "363be42b-60e2-4bac-b34b-a62e58f8ab7b",
-  "prevId": "c1420d09-5034-4f8e-a74d-4084bd0df831",
+  "id": "5c0194ad-2b48-45ae-bcf8-c1a8d6a6266b",
+  "prevId": "ac8745b7-f20e-4adb-806d-dd6386762ebe",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -269,6 +269,400 @@
         "companies_status_check": {
           "name": "companies_status_check",
           "value": "status in ('active', 'inactive')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "private.company_creation_grants": {
+      "name": "company_creation_grants",
+      "schema": "private",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_name": {
+          "name": "company_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now() + interval '168 hours'"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by": {
+          "name": "deleted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "company_creation_grants_one_pending_idx": {
+          "name": "company_creation_grants_one_pending_idx",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "company_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "status = 'pending' and deleted_at is null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "company_creation_grants_created_by_fkey": {
+          "name": "company_creation_grants_created_by_fkey",
+          "tableFrom": "company_creation_grants",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "profiles",
+          "columnsTo": [
+            "auth_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "company_creation_grants_updated_by_fkey": {
+          "name": "company_creation_grants_updated_by_fkey",
+          "tableFrom": "company_creation_grants",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "profiles",
+          "columnsTo": [
+            "auth_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "company_creation_grants_deleted_by_fkey": {
+          "name": "company_creation_grants_deleted_by_fkey",
+          "tableFrom": "company_creation_grants",
+          "columnsFrom": [
+            "deleted_by"
+          ],
+          "tableTo": "profiles",
+          "columnsTo": [
+            "auth_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "company_creation_grants_token_hash_key": {
+          "name": "company_creation_grants_token_hash_key",
+          "columns": [
+            "token_hash"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "company_creation_grants_email_check": {
+          "name": "company_creation_grants_email_check",
+          "value": "email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'"
+        },
+        "company_creation_grants_company_name_check": {
+          "name": "company_creation_grants_company_name_check",
+          "value": "btrim(company_name) <> '' and char_length(company_name) <= 120"
+        },
+        "company_creation_grants_token_hash_check": {
+          "name": "company_creation_grants_token_hash_check",
+          "value": "octet_length(token_hash) = 32"
+        },
+        "company_creation_grants_status_check": {
+          "name": "company_creation_grants_status_check",
+          "value": "status in ('pending', 'accepted', 'revoked')"
+        },
+        "valid_for_up_to_7_days": {
+          "name": "valid_for_up_to_7_days",
+          "value": "expires_at > created_at and expires_at <= created_at + interval '168 hours'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "private.company_invitations": {
+      "name": "company_invitations",
+      "schema": "private",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workspace_ids": {
+          "name": "workspace_ids",
+          "type": "uuid[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::uuid[]"
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now() + interval '168 hours'"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by": {
+          "name": "deleted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "company_invitations_one_pending_idx": {
+          "name": "company_invitations_one_pending_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "status = 'pending' and deleted_at is null",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "company_invitations_created_by_fkey": {
+          "name": "company_invitations_created_by_fkey",
+          "tableFrom": "company_invitations",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "tableTo": "profiles",
+          "columnsTo": [
+            "auth_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "company_invitations_updated_by_fkey": {
+          "name": "company_invitations_updated_by_fkey",
+          "tableFrom": "company_invitations",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "profiles",
+          "columnsTo": [
+            "auth_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "company_invitations_deleted_by_fkey": {
+          "name": "company_invitations_deleted_by_fkey",
+          "tableFrom": "company_invitations",
+          "columnsFrom": [
+            "deleted_by"
+          ],
+          "tableTo": "profiles",
+          "columnsTo": [
+            "auth_user_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        },
+        "company_invitations_company_id_fkey": {
+          "name": "company_invitations_company_id_fkey",
+          "tableFrom": "company_invitations",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "tableTo": "companies",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "restrict"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "company_invitations_token_hash_key": {
+          "name": "company_invitations_token_hash_key",
+          "columns": [
+            "token_hash"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "company_invitations_email_check": {
+          "name": "company_invitations_email_check",
+          "value": "email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'"
+        },
+        "company_invitations_role_check": {
+          "name": "company_invitations_role_check",
+          "value": "role in ('company_admin', 'member')"
+        },
+        "only_member_has_workspaces": {
+          "name": "only_member_has_workspaces",
+          "value": "(role = 'member') = (cardinality(workspace_ids) > 0)"
+        },
+        "company_invitations_token_hash_check": {
+          "name": "company_invitations_token_hash_check",
+          "value": "octet_length(token_hash) = 32"
+        },
+        "company_invitations_status_check": {
+          "name": "company_invitations_status_check",
+          "value": "status in ('pending', 'accepted', 'revoked')"
+        },
+        "valid_for_up_to_7_days": {
+          "name": "valid_for_up_to_7_days",
+          "value": "expires_at > created_at and expires_at <= created_at + interval '168 hours'"
         }
       },
       "isRLSEnabled": false
@@ -657,6 +1051,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -766,6 +1166,10 @@
         "profiles_name_check": {
           "name": "profiles_name_check",
           "value": "btrim(name) <> '' and char_length(name) <= 120"
+        },
+        "profiles_email_check": {
+          "name": "profiles_email_check",
+          "value": "email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'"
         },
         "profiles_status_check": {
           "name": "profiles_status_check",
@@ -1374,393 +1778,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "private.workspace_creation_grants": {
-      "name": "workspace_creation_grants",
-      "schema": "private",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now() + interval '168 hours'"
-        },
-        "consumed_at": {
-          "name": "consumed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_by": {
-          "name": "deleted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "workspace_creation_grants_created_by_fkey": {
-          "name": "workspace_creation_grants_created_by_fkey",
-          "tableFrom": "workspace_creation_grants",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "workspace_creation_grants_updated_by_fkey": {
-          "name": "workspace_creation_grants_updated_by_fkey",
-          "tableFrom": "workspace_creation_grants",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "workspace_creation_grants_deleted_by_fkey": {
-          "name": "workspace_creation_grants_deleted_by_fkey",
-          "tableFrom": "workspace_creation_grants",
-          "columnsFrom": [
-            "deleted_by"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "workspace_creation_grants_user_id_fkey": {
-          "name": "workspace_creation_grants_user_id_fkey",
-          "tableFrom": "workspace_creation_grants",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "workspace_creation_grants_token_hash_key": {
-          "name": "workspace_creation_grants_token_hash_key",
-          "columns": [
-            "token_hash"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "workspace_creation_grants_email_check": {
-          "name": "workspace_creation_grants_email_check",
-          "value": "email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'"
-        },
-        "workspace_creation_grants_token_hash_check": {
-          "name": "workspace_creation_grants_token_hash_check",
-          "value": "octet_length(token_hash) = 32"
-        },
-        "single_recipient": {
-          "name": "single_recipient",
-          "value": "num_nonnulls(email, user_id) = 1"
-        },
-        "consumed_or_revoked": {
-          "name": "consumed_or_revoked",
-          "value": "num_nonnulls(consumed_at, revoked_at) <= 1"
-        },
-        "valid_for_up_to_7_days": {
-          "name": "valid_for_up_to_7_days",
-          "value": "expires_at > created_at and expires_at <= created_at + interval '168 hours'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "private.workspace_invitations": {
-      "name": "workspace_invitations",
-      "schema": "private",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'member'"
-        },
-        "token_hash": {
-          "name": "token_hash",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now() + interval '168 hours'"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "deleted_by": {
-          "name": "deleted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "workspace_invitations_one_pending_idx": {
-          "name": "workspace_invitations_one_pending_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "email",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "with": {},
-          "method": "btree",
-          "where": "status = 'pending' and deleted_at is null",
-          "concurrently": false
-        }
-      },
-      "foreignKeys": {
-        "workspace_invitations_created_by_fkey": {
-          "name": "workspace_invitations_created_by_fkey",
-          "tableFrom": "workspace_invitations",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "workspace_invitations_updated_by_fkey": {
-          "name": "workspace_invitations_updated_by_fkey",
-          "tableFrom": "workspace_invitations",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "workspace_invitations_deleted_by_fkey": {
-          "name": "workspace_invitations_deleted_by_fkey",
-          "tableFrom": "workspace_invitations",
-          "columnsFrom": [
-            "deleted_by"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "workspace_invitations_workspace_id_fkey": {
-          "name": "workspace_invitations_workspace_id_fkey",
-          "tableFrom": "workspace_invitations",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "tableTo": "workspaces",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "workspace_invitations_token_hash_key": {
-          "name": "workspace_invitations_token_hash_key",
-          "columns": [
-            "token_hash"
-          ],
-          "nullsNotDistinct": false
-        },
-        "workspace_invitations_workspace_id_id_key": {
-          "name": "workspace_invitations_workspace_id_id_key",
-          "columns": [
-            "workspace_id",
-            "id"
-          ],
-          "nullsNotDistinct": false
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "workspace_invitations_email_check": {
-          "name": "workspace_invitations_email_check",
-          "value": "email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'"
-        },
-        "workspace_invitations_role_check": {
-          "name": "workspace_invitations_role_check",
-          "value": "role in ('member', 'admin')"
-        },
-        "workspace_invitations_token_hash_check": {
-          "name": "workspace_invitations_token_hash_check",
-          "value": "octet_length(token_hash) = 32"
-        },
-        "workspace_invitations_status_check": {
-          "name": "workspace_invitations_status_check",
-          "value": "status in ('pending', 'accepted', 'revoked')"
-        },
-        "valid_for_up_to_7_days": {
-          "name": "valid_for_up_to_7_days",
-          "value": "expires_at > created_at and expires_at <= created_at + interval '168 hours'"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.workspace_members": {
       "name": "workspace_members",
       "schema": "",
@@ -1776,13 +1793,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'member'"
         },
         "status": {
           "name": "status",
@@ -1926,10 +1936,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "workspace_members_role_check": {
-          "name": "workspace_members_role_check",
-          "value": "role in ('member', 'admin', 'owner')"
-        },
         "workspace_members_status_check": {
           "name": "workspace_members_status_check",
           "value": "status in ('active', 'inactive')"
@@ -1966,12 +1972,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'family'"
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         },
         "base_currency": {
           "name": "base_currency",
@@ -2118,19 +2118,6 @@
           "tableTo": "companies",
           "columnsTo": [
             "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "restrict"
-        },
-        "workspaces_owner_id_fkey": {
-          "name": "workspaces_owner_id_fkey",
-          "tableFrom": "workspaces",
-          "columnsFrom": [
-            "owner_id"
-          ],
-          "tableTo": "profiles",
-          "columnsTo": [
-            "auth_user_id"
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"

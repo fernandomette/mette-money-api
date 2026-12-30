@@ -85,7 +85,7 @@ describe('autoria e auditoria pelo repositório', () => {
     await write((r) => r.update('workspaceMembers', { status: 'inactive' }, filter));
     await write((r) => r.delete('workspaceMembers', filter));
 
-    const row = { workspace_id: house, user_id: caio.userId, role: 'member' };
+    const row = { workspace_id: house, user_id: caio.userId };
     const active = { ...row, status: 'active' };
     const inactive = { ...row, status: 'inactive' };
     const history = await records(`${house}/${caio.userId}`);

@@ -12,7 +12,8 @@ import { connectToDatabase, createWorkspace, createCompany, createPerson } from 
 // | Companhia | Administradores | Membros                          | Ambientes (quem criou)        |
 // | familia   | Ana, Davi       | Caio (só a casa), Fábio (nenhum) | casa (Ana), viagens (Davi)    |
 // | outra     | Bruno           | Ana (só o sítio)                 | sitio e reserva (Bruno)       |
-// | da Mia    | Mia, a Master   |                                  | conta (Mia)                   |
+// | da Mia    | Mia             |                                  | conta (Mia)                   |
+// A Mia é Super Admin Master.
 describe('companhias e papéis', () => {
   let admin: ReturnType<typeof connectToDatabase>;
   let database: Database;
@@ -95,7 +96,7 @@ describe('companhias e papéis', () => {
     expect(await usable(bruno)).toEqual(['reserve', 'retreat']);
     expect(await usable(caio)).toEqual(['house']);
     expect(await usable(fabio)).toEqual([]);
-    // T35: ser Master não libera nada.
+    // T35: ser Super Admin Master não libera nada.
     expect(await usable(mia)).toEqual(['account']);
   });
 
@@ -162,12 +163,11 @@ describe('companhias e papéis', () => {
     await setUp();
     const id = await within(davi, family, (r) => newWorkspace(r, { name: 'Novo Fictício' }));
 
-    const [row] = await admin`select company_id, created_by, owner_id, status, base_currency
+    const [row] = await admin`select company_id, created_by, status, base_currency
                                 from public.workspaces where id = ${id}`;
     expect(row).toEqual({
       company_id: family,
       created_by: davi.userId,
-      owner_id: null,
       status: 'active',
       base_currency: 'BRL',
     });
@@ -204,8 +204,8 @@ describe('companhias e papéis', () => {
       await expect(change(ana, 'retreat', 'inactive')).rejects.toMatchObject({ code: 'workspace_not_found' });
     });
 
-    // O painel do Master ainda não existe: aqui, a mudança dele é feita direto no banco.
-    it('o que o Master desativou, ou não se sabe quem, o administrador não reativa', async () => {
+    // O painel do Super Admin Master ainda não existe: aqui, a mudança dele é feita direto no banco.
+    it('o que o Super Admin Master desativou, ou não se sabe quem, o administrador não reativa', async () => {
       await setUp();
       for (const author of [mia.userId, null]) {
         await admin`update public.workspaces set status = 'inactive', deactivated_by = ${author} where id = ${ids.house}`;
@@ -293,8 +293,8 @@ describe('companhias e papéis', () => {
 
     it('ambiente liberado, sem vínculo com a companhia, não dá acesso', async () => {
       await setUp();
-      await admin`insert into public.workspace_members (workspace_id, user_id, role)
-                  values (${ids.house}, ${bruno.userId}, 'owner')`;
+      await admin`insert into public.workspace_members (workspace_id, user_id)
+                  values (${ids.house}, ${bruno.userId})`;
 
       expect(await usable(bruno)).toEqual(['reserve', 'retreat']);
     });

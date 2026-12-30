@@ -20,6 +20,7 @@ export function readLocalSupabase() {
     databaseUrl: getRequired('DB_URL'),
     publishableKey: getRequired('PUBLISHABLE_KEY'),
     secretKey: getRequired('SECRET_KEY'),
+    mailpitUrl: getRequired('MAILPIT_URL'),
   };
   if (!isLocal(local.apiUrl) || !isLocal(local.databaseUrl)) {
     throw new Error('Só funciona com o Supabase local (127.0.0.1).');

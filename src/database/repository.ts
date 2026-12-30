@@ -3,14 +3,15 @@
 
 import { and, eq, getTableName, isNull, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
-import type { Identity } from '../authentication.ts';
+import type { Actor, Identity } from '../authentication.ts';
 import { readConfig } from '../config.ts';
 import { ApiError } from '../http/errors.ts';
 import {
   accountStatus,
   allowedCompanies,
   allowedWorkspaces,
-  companyOfActiveWorkspace,
+  isCompanyActive,
+  isMaster,
   isSessionApproved,
   type Role,
 } from './access.ts';
@@ -51,50 +52,51 @@ type RowChanges<N extends TableName> = {
 /** Só igualdade. `null` procura a coluna vazia. */
 type Filter<N extends TableName> = Partial<Row<N>>;
 
-/** O que está aberto: um ambiente ou uma companhia inteira. Sem isto, só o que é da própria pessoa. */
-interface Context {
-  type: 'workspace' | 'company';
-  id: string;
-  role?: Role;
-}
+/**
+ * O que está aberto: um ambiente, uma companhia inteira ou o painel do Super Admin Master. Sem isto, só o
+ * que é da própria pessoa.
+ */
+type Context = { type: 'workspace' | 'company'; id: string; role?: Role } | { type: 'master' };
 
 export class Repository {
   readonly #tx: Transaction;
-  readonly #actor: Identity;
+  readonly #actor: Actor;
   readonly #canWrite: boolean;
   readonly #context: Context | undefined;
 
-  constructor(tx: Transaction, actor: Identity, canWrite: boolean, context?: Context) {
+  constructor(tx: Transaction, actor: Actor, canWrite: boolean, context?: Context) {
     this.#tx = tx;
     this.#actor = actor;
     this.#canWrite = canWrite;
     this.#context = context;
   }
 
-  /** Quem está agindo, segundo o login conferido. */
+  /** Quem está agindo, segundo o login conferido. `null` para quem abriu o convite sem entrar. */
   get userId() {
     return this.#actor.userId;
   }
 
   /** Recusa quem não tem um destes papéis na companhia do que está aberto. */
   requireRole(...roles: Role[]) {
-    if (!this.#context?.role || !roles.includes(this.#context.role)) throw forbidden();
+    const role = this.#context?.type !== 'master' && this.#context?.role;
+    if (!role || !roles.includes(role)) throw forbidden();
   }
 
   /** Lista "minhas companhias", com o papel em cada uma. Vazia enquanto o aparelho não for aprovado. */
   async myCompanies() {
     if (!(await isSessionApproved(this.#tx, this.#actor))) return [];
-    return allowedCompanies(this.#tx, this.#actor);
+    return allowedCompanies(this.#tx, this.#actor as Identity);
   }
 
   /** Lista "meus ambientes", de todas as companhias. Vazia enquanto o aparelho não for aprovado. */
   async myWorkspaces() {
     if (!(await isSessionApproved(this.#tx, this.#actor))) return [];
-    return allowedWorkspaces(this.#tx, this.#actor);
+    return allowedWorkspaces(this.#tx, this.#actor as Identity);
   }
 
   /**
-   * Linhas não apagadas do ambiente ou da companhia que está aberta ou, sem isso, da própria pessoa.
+   * Linhas não apagadas do ambiente ou da companhia que está aberta ou, sem isso, da própria pessoa. Para
+   * o Super Admin Master, todas as linhas das poucas tabelas liberadas a ele.
    * `lock` segura as linhas até o fim da transação: use antes de decidir com base no que leu.
    */
   async read<N extends TableName, C extends Column<N>>(
@@ -115,9 +117,8 @@ export class Repository {
    * pertence vem do contexto, nunca dos valores.
    */
   async create<N extends TableName>(name: N, values: NewRow<N>): Promise<Partial<Row<N>>> {
-    this.#requireWriteAccess();
     rejectControlColumns(values);
-    const { key, audited, workspace, company } = TABLE_RULES[name];
+    const { workspace, company } = TABLE_RULES[name];
     const owner = this.#context && TABLE_RULES[name][this.#context.type];
     if (!this.#context || !owner) {
       throw new Error(`${name}: só se cria linha dentro de um ambiente ou companhia.`);
@@ -125,11 +126,24 @@ export class Repository {
     if ([workspace, company].some((field) => field && field in values)) {
       throw new Error(`${name}: o ambiente e a companhia vêm do contexto.`);
     }
+    if (this.#context.type === 'master') return this.#insert(name, values);
+    return this.#insert(name, { ...values, [owner as string]: this.#context.id });
+  }
+
+  /** Cria o perfil de quem fez login, com o e-mail confirmado. Só o cadastro por convite chama. */
+  async createProfile(name: string) {
+    const { userId, confirmedEmail } = this.#actor;
+    if (!userId || !confirmedEmail) throw new Error('profiles: falta login ou e-mail confirmado.');
+    await this.#insert('profiles', { authUserId: userId, name, email: confirmedEmail });
+  }
+
+  async #insert<N extends TableName>(name: N, values: object): Promise<Partial<Row<N>>> {
+    this.#requireWriteAccess();
+    const { key, audited } = TABLE_RULES[name];
     const [created] = await this.#tx
       .insert(table(name))
       .values({
         ...values,
-        [owner]: this.#context.id,
         createdBy: this.#actor.userId,
         updatedBy: this.#actor.userId,
       })
@@ -158,23 +172,98 @@ export class Repository {
   }
 
   /**
-   * Abre o ambiente e a companhia de um convite que esta pessoa acabou de aceitar, para criar os vínculos
-   * dela. O convite é conferido aqui, no banco: `undefined` se ele não for dela, não estiver aceito ou se
-   * o ambiente ou a companhia não estiverem ativos.
+   * Abre a companhia de um convite desta pessoa, para conferi-lo e criar o vínculo. O convite é procurado
+   * de novo aqui, no banco: `undefined` se não for dela, não estiver pendente ou se a companhia não
+   * estiver ativa.
    */
   async openFromInvitation(invitationId: string) {
-    const [invitation] = await this.read('workspaceInvitations', ['workspaceId'], {
+    const [invitation] = await this.read('companyInvitations', ['companyId'], {
       id: invitationId,
-      status: 'accepted',
+      status: 'pending',
     });
-    const companyId = invitation && (await companyOfActiveWorkspace(this.#tx, invitation.workspaceId));
-    if (!companyId) return undefined;
-    const open = (type: Context['type'], id: string) =>
-      new Repository(this.#tx, this.#actor, this.#canWrite, { type, id });
-    return {
-      workspace: open('workspace', invitation.workspaceId),
-      company: open('company', companyId),
-    };
+    if (!invitation || !(await isCompanyActive(this.#tx, invitation.companyId))) return undefined;
+    return this.#open('company', invitation.companyId);
+  }
+
+  /** Cria a companhia de um convite pendente desta pessoa, com o nome que está nele, e a abre. */
+  async createCompanyFromGrant(grantId: string) {
+    const [grant] = await this.read('companyCreationGrants', ['companyName'], {
+      id: grantId,
+      status: 'pending',
+    });
+    const { id } = grant ? await this.#insert('companies', { name: grant.companyName }) : {};
+    if (!id) throw new Error('companies: a companhia não foi criada pelo convite.');
+    return { id, company: this.#open('company', id) };
+  }
+
+  /** Abre um ambiente da companhia que está aberta, mesmo inativo, para liberar pessoas nele. */
+  async openWorkspace(workspaceId: string) {
+    const [workspace] = await this.read('workspaces', ['id'], { id: workspaceId });
+    if (this.#context?.type !== 'company' || !workspace) {
+      throw new Error('workspaces: o ambiente não é da companhia aberta.');
+    }
+    return this.#open('workspace', workspace.id);
+  }
+
+  #open(type: 'workspace' | 'company', id: string) {
+    return new Repository(this.#tx, this.#actor, this.#canWrite, { type, id });
+  }
+
+  /** Quem enviou o convite ainda é Super Admin Master, com a conta ativa? */
+  async isMaster(userId: string) {
+    return isMaster(this.#tx, userId);
+  }
+
+  /** Já existe conta com o e-mail do convite? Decide se a tela pede para entrar ou para criar a senha. */
+  async inviteeHasAccount() {
+    const { confirmedEmail } = this.#actor;
+    if (!confirmedEmail) return false;
+    const rows = await this.#tx
+      .select({ id: tables.profiles.authUserId })
+      .from(tables.profiles)
+      .where(eq(tables.profiles.email, confirmedEmail))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  /** As pessoas da companhia que está aberta, ativas ou não, com os ambientes liberados para cada uma. */
+  async people() {
+    this.requireRole('company_admin');
+    const companyId = (this.#context as { id: string }).id;
+    const { companyMembers, profiles, workspaceMembers, workspaces } = tables;
+    const people = await this.#tx
+      .select({
+        userId: companyMembers.userId,
+        name: profiles.name,
+        email: profiles.email,
+        role: companyMembers.role,
+        status: companyMembers.status,
+      })
+      .from(companyMembers)
+      .innerJoin(profiles, eq(profiles.authUserId, companyMembers.userId))
+      .where(and(eq(companyMembers.companyId, companyId), isNull(companyMembers.deletedAt)))
+      .orderBy(profiles.name, companyMembers.userId);
+    const allowed = await this.#tx
+      .select({ userId: workspaceMembers.userId, id: workspaces.id, name: workspaces.name })
+      .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+      .where(
+        and(
+          eq(workspaces.companyId, companyId),
+          isNull(workspaces.deletedAt),
+          eq(workspaceMembers.status, 'active'),
+          isNull(workspaceMembers.deletedAt),
+        ),
+      )
+      .orderBy(workspaces.name, workspaces.id);
+    return people.map((person) => ({
+      ...person,
+      // Administrador usa todos: a lista só faz sentido para o membro.
+      workspaces:
+        person.role === 'member'
+          ? allowed.filter(({ userId }) => userId === person.userId).map(({ id, name }) => ({ id, name }))
+          : [],
+    }));
   }
 
   #requireWriteAccess() {
@@ -184,7 +273,9 @@ export class Repository {
   /** O filtro pedido, mais o que esta pessoa alcança, menos o que foi apagado. */
   #scope<N extends TableName>(name: N, filter: Filter<N>): SQL {
     let scope: object | undefined;
-    if (this.#context) {
+    if (this.#context?.type === 'master') {
+      scope = TABLE_RULES[name].master && {};
+    } else if (this.#context) {
       const owner = TABLE_RULES[name][this.#context.type];
       scope = owner && { [owner]: this.#context.id };
     } else {
@@ -255,11 +346,12 @@ export class Repository {
   }
 }
 
-/** Data e hash viram texto, para comparar e para caber no JSON. */
+/** Data, hash e lista viram texto, para comparar e para caber no JSON. */
 function toText(value: unknown) {
   if (value instanceof Date) return value.toISOString();
   if (Buffer.isBuffer(value)) return value.toString('hex');
   if (typeof value === 'bigint') return value.toString();
+  if (Array.isArray(value)) return value.join(',');
   return value;
 }
 
@@ -295,7 +387,7 @@ const sessionNotApproved = () =>
   new ApiError(403, 'session_not_approved', 'Confirme este aparelho para continuar.');
 
 // ---------------------------------------------------------------------------
-// Entradas: as rotas começam por uma destas três
+// Entradas: as rotas começam por uma destas
 // ---------------------------------------------------------------------------
 
 let database: Database | undefined;
@@ -320,7 +412,7 @@ interface Options {
  * sessão. Sem perfil, segue: é quem ainda está no cadastro.
  */
 export function asUser<T>(
-  actor: Identity,
+  actor: Actor,
   operation: (repository: Repository) => Promise<T>,
   { writeWithoutDevice = false, allowInactiveAccount = false, connection }: Options = {},
 ): Promise<T> {
@@ -372,13 +464,52 @@ export function inCompany<T>(
   });
 }
 
+/**
+ * Abre a transação para o Super Admin Master, só nas tabelas liberadas a ele em `TABLE_RULES`. Nenhuma tem
+ * dado de companhia: para entrar em uma, ele usa `inCompany`, como qualquer pessoa.
+ */
+export function asMaster<T>(
+  actor: Identity,
+  operation: (repository: Repository) => Promise<T>,
+  connection?: Database,
+): Promise<T> {
+  return (connection ?? backendDatabase()).transaction(async (tx) => {
+    await requireAccess(tx, actor);
+    if (!(await isMaster(tx, actor.userId))) throw forbidden();
+    return operation(new Repository(tx, actor, true, { type: 'master' }));
+  });
+}
+
+/**
+ * Quem abriu o link do convite sem entrar na conta. O token só chegou ao e-mail convidado, então quem o tem
+ * prova que lê aquela caixa: por isso o e-mail sai como confirmado. `undefined` se não houver convite
+ * pendente com este token. Use com `asUser`.
+ */
+export async function guestOfInvitation(
+  tokenHash: Buffer,
+  requestId: string,
+  connection?: Database,
+): Promise<(Actor & { confirmedEmail: string }) | undefined> {
+  const db = connection ?? backendDatabase();
+  for (const source of [tables.companyInvitations, tables.companyCreationGrants]) {
+    const [found] = await db
+      .select({ email: source.email })
+      .from(source)
+      .where(
+        and(eq(source.tokenHash, tokenHash), eq(source.status, 'pending'), isNull(source.deletedAt)),
+      );
+    if (found) return { userId: null, sessionId: null, confirmedEmail: found.email, requestId };
+  }
+  return undefined;
+}
+
 async function requireAccess(tx: Transaction, actor: Identity) {
   await rejectInactiveAccount(tx, actor);
   if (!(await isSessionApproved(tx, actor))) throw sessionNotApproved();
 }
 
-async function rejectInactiveAccount(tx: Transaction, actor: Identity) {
-  if ((await accountStatus(tx, actor)) === 'inactive') {
+async function rejectInactiveAccount(tx: Transaction, { userId }: Actor) {
+  if (userId && (await accountStatus(tx, userId)) === 'inactive') {
     throw new ApiError(403, 'inactive_account', 'Sua conta está inativa. Fale com a administração.');
   }
 }

@@ -48,8 +48,9 @@ Firebase e Firebird não fazem parte do projeto.
 
 - Usuário (e-mail único) -> várias companhias -> vários ambientes. Uma companhia nunca enxerga outra.
 - O papel é por companhia: a mesma pessoa pode ser administradora em uma e membro em outra.
-- **Super admin master:** ativa e desativa companhias, usuários e ambientes, e indica administradores. Nunca vê dados financeiros. Só ele convida para criar companhia, e só ele dá e muda o nome dela. Na companhia de outra pessoa, só entra se um administrador convidar.
-- **Administrador:** vê e usa todos os ambientes da companhia, cria ambientes, convida e retira pessoas e define os ambientes de cada membro. Ativa e desativa só os ambientes que criou; o que o Master desativou só volta pelo Master.
+- Os três perfis e o que cada um pode estão na tabela "Perfis e permissões" do `AGENTS.md`. Usar sempre estes nomes: nunca só "Master" ou só "administrador".
+- **Super Admin Master:** ativa e desativa companhias, usuários e ambientes, e indica administradores. Nunca vê dados financeiros. Só ele convida para criar companhia, e só ele dá e muda o nome dela. Na companhia de outra pessoa, só entra se um administrador convidar.
+- **Administrador da companhia:** vê e usa todos os ambientes da companhia, cria ambientes, convida e retira pessoas e define os ambientes de cada membro. Ativa e desativa só os ambientes que criou; o que o Super Admin Master desativou só volta por ele.
 - **Membro:** vê e usa só os ambientes liberados. Não convida, não cria e não desativa.
 - Em aberto, não implementar: excluir ambiente ou passar ambiente de uma companhia para outra.
 
@@ -72,7 +73,7 @@ Firebase e Firebird não fazem parte do projeto.
 
 ## Segurança e ambiente local
 
-- Os repositórios são **públicos**: conferir o diff antes de cada push. Nunca segredo, e-mail real, dado pessoal ou procedimento para promover o Master.
+- Os repositórios são **públicos**: conferir o diff antes de cada push. Nunca segredo, e-mail real, dado pessoal ou procedimento para promover o Super Admin Master.
 - Não criar conta nem fazer login pelo responsável. Quando for preciso um serviço de terceiro, explicar passo a passo como fazer.
 - Não apagar dado, branch ou pasta que você não criou. `supabase db reset` só com autorização.
 - Instruções de instalação no README servem para Windows e Linux.

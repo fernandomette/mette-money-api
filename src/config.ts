@@ -13,6 +13,12 @@ const schema = z.object({
     .refine((url) => connectionRole(url) === 'app_backend', 'use o usuário app_backend'),
   SUPABASE_URL: z.url({ protocol: /^https?$/, hostname: /.+/ }),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
+  // Controla todas as contas de login. Só `createLogin` a usa.
+  SUPABASE_SECRET_KEY: z.string().min(1),
+  // Caixa de e-mail de teste. O envio real entra na Etapa 10.
+  MAILPIT_URL: z.url({ protocol: /^http$/, hostname: /^(127\.0\.0\.1|localhost)$/ }),
+  // Endereço do app, para montar o link do convite.
+  APP_URL: z.url({ protocol: /^https?$/, hostname: /.+/ }),
 });
 
 /** Lê e confere as variáveis de ambiente. O erro diz quais estão erradas, nunca o valor delas. */

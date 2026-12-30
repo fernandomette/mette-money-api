@@ -75,15 +75,47 @@ await asUser(identity, (repository) => repository.read('profiles', ['name']));
 - Não editar `supabase/migrations/meta`: é a foto das tabelas que o Drizzle Kit usa para gerar só a diferença. Migration já aplicada não muda.
 - Drizzle ORM na versão estável 0.45.x. Drizzle Kit só em `devDependencies`: ele traz 4 alertas moderados no `npm audit`.
 
+**Perfis e permissões.** São três, e estes são os nomes a usar em conversa, tela e documento. Nunca escreva só "Master" ou só "administrador".
+
+| | Super Admin Master | Administrador da companhia | Membro |
+|---|---|---|---|
+| No banco | `user_privileges.is_master` | `company_members.role = 'company_admin'` | `company_members.role = 'member'` |
+| Onde vale | Sistema inteiro | Só na companhia dele | Só nos ambientes liberados |
+| Vê dados financeiros | Não | Sim, de todos os ambientes da companhia | Sim, dos ambientes liberados |
+| Convida | Para criar uma companhia nova | Administradores e membros da companhia dele | Não |
+| Ativa e desativa pessoas | No sistema inteiro | Só o acesso à companhia dele, nunca o próprio | Não |
+| Muda o tipo (administrador ou membro) | Torna um usuário existente administrador e retira administradores, mas não se coloca em companhia alheia | Sim, na companhia dele, menos o próprio | Não |
+| Define os ambientes de cada membro | Não | Sim | Não |
+| Cria ambiente | Não | Sim | Não |
+| Ativa e desativa ambiente | Qualquer um | Só os que ele criou; o que o Super Admin Master desativou só volta por ele | Não |
+| Cria companhia ou muda o nome dela | Convida para criar, dá e muda o nome | Só cria com convite do Super Admin Master | Não |
+
+- A mesma pessoa pode ter papéis diferentes em companhias diferentes. Nas companhias de que participa, o Super Admin Master segue o papel que tem nelas.
+- A ideia é haver um Super Admin Master só, mas o sistema aceita mais de um. A marca só muda direto no banco.
+- Convite é só para quem ainda não está na lista de usuários da companhia. Quem já está é habilitado, desativado ou muda de tipo no cadastro, sem convite.
+- "Retirar" e "desativar" são a mesma ação: a pessoa continua na lista, inativa, até um administrador habilitá-la.
+- Administrador que vira membro fica só com os ambientes marcados na hora da troca.
+
 **Companhias e papéis (D36, card #79):**
 
 - Pessoa -> várias companhias (`companies`) -> vários ambientes (`workspaces.company_id`). O papel fica só em `company_members.role`: `company_admin` ou `member`. Não existe mais proprietário nem papel no ambiente.
 - Administrador alcança todos os ambientes ativos da companhia, sem linha em `workspace_members`. Membro alcança só os que têm linha ativa dele ali, e enquanto for membro ativo da companhia.
-- `workspaces.owner_id` e `workspace_members.role` ficaram só como histórico: não leia nem grave. Quem criou o ambiente está em `created_by`.
-- Ambiente é ativado e desativado por `changeWorkspaceStatus` (`src/rules/workspaces.ts`): só por quem o criou, e nunca o que outra pessoa desativou. O painel do Master, quando existir, grava sempre o id do Master em `deactivated_by`, mesmo se o ambiente já estava inativo.
-- Ser Master não libera dado de ninguém. Regra que cria ou reativa vínculo com companhia não pode deixar que ele se coloque na de outra pessoa.
-- Convite só vale enquanto quem convidou for administrador ativo da companhia, para qualquer papel e qualquer convidado.
+- Quem criou o ambiente está em `workspaces.created_by`.
+- Ambiente é ativado e desativado por `changeWorkspaceStatus` (`src/rules/workspaces.ts`): só por quem o criou, e nunca o que outra pessoa desativou. O painel do Super Admin Master, quando existir, grava sempre o id dele em `deactivated_by`, mesmo se o ambiente já estava inativo.
+- Ser Super Admin Master não libera dado de ninguém. Regra que cria ou reativa vínculo com companhia não pode deixar que ele se coloque na de outra pessoa.
+- Convite só vale enquanto quem convidou for administrador ativo da companhia, para qualquer papel e qualquer convidado. O convite para criar companhia, enquanto quem convidou for Super Admin Master.
 - Tabela com `workspace_id` nunca declara `company` nas regras: aberta pela companhia, mostraria os dados de um ambiente inativo. `tests/architecture.test.ts` recusa.
+
+**Convite e cadastro (card #6):**
+
+- Dois convites, com o mesmo link e o mesmo aceite (`src/rules/invitations.ts`): `company_invitations`, para entrar em uma companhia, e `company_creation_grants`, para criar uma.
+- Conta nova só nasce por `POST /api/sign-up`, com convite. O cadastro público do Supabase fica desligado (`auth.enable_signup`), também no projeto da nuvem.
+- `SUPABASE_SECRET_KEY` só é usada por `createLogin` (`src/authentication.ts`). `tests/architecture.test.ts` recusa outro uso.
+- O link vai só por e-mail. O token nunca aparece em resposta, log ou auditoria; o banco guarda o hash.
+- Convite novo cancela o pendente do mesmo e-mail na mesma companhia. Convites de companhias diferentes não se afetam.
+- Abrir o link sem nenhum ambiente ativo revoga o convite do membro. Se os ambientes voltarem antes disso, ele vale.
+- Senha: mínimo de 8 caracteres, com maiúscula, minúscula, número e caractere especial. A regra está em `src/http/input.ts` e em `supabase/config.jsonc`: mudou em um, mude no outro.
+- O painel do Super Admin Master abre com `asMaster`, que só alcança tabela com `master: true` nas regras. Nunca marque uma tabela com dado de companhia.
 
 **Tabela do ambiente:** tem `workspace_id`, único `(workspace_id, id)` e, na relação com outra tabela do ambiente, chave estrangeira composta com `workspace_id`. Pessoa citada (ex.: titular) aponta para o vínculo dela, não para `profiles`. O teste do card prova que outra companhia e outro ambiente não leem, não criam e não alteram.
 
