@@ -17,7 +17,7 @@ type Client = ReturnType<typeof appClient>;
 
 // T01: a Ana, com login verdadeiro e sessão aprovada, tenta alcançar o ambiente do Bruno.
 // Casa é da companhia da Ana e do Davi; Sítio, da companhia do Bruno. Caio é membro das duas, com os dois
-// ambientes liberados; Mia, Master sem vínculo; Fábio foi retirado da companhia da Ana.
+// ambientes liberados; Mia, Super Admin Master sem vínculo; Fábio foi retirado da companhia da Ana.
 describe('isolamento entre ambientes', () => {
   let family: string;
   let other: string;
@@ -246,7 +246,7 @@ describe('isolamento entre ambientes', () => {
     const remove = (actor: Identity, workspace: string, target: Identity) =>
       inWorkspace(actor, workspace, (r) => removePerson(r, 'workspaceMembers', target.userId), database);
 
-    it('membro comum, Master sem vínculo e quem é de fora não mudam nada', async () => {
+    it('membro comum, Super Admin Master sem vínculo e quem é de fora não mudam nada', async () => {
       const before = [...(await rows(house)), ...(await rows(retreat))];
 
       for (const action of [pause, remove]) {

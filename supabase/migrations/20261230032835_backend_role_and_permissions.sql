@@ -76,7 +76,7 @@ grant insert on private.audit_logs to app_backend;
 comment on table public.profiles is
   'Perfil e status global. Usuário é inativado, nunca apagado, para preservar o histórico.';
 comment on table private.user_privileges is
-  'Master global. Só muda por acesso administrativo ao banco. Usuário sem registro não é Master.';
+  'Super Admin Master. Só muda por acesso administrativo ao banco. Usuário sem registro não é.';
 comment on table public.companies is
   'Companhia: agrupa ambientes e pessoas. Uma nunca enxerga outra. É inativada, nunca apagada de verdade.';
 comment on table public.company_members is

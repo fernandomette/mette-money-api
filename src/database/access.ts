@@ -60,7 +60,7 @@ export async function isSessionApproved(tx: Transaction, { userId, sessionId }: 
 
 /**
  * Companhias ativas em que a pessoa tem vínculo ativo, com o papel dela em cada uma. Só vale depois de
- * `isSessionApproved`. O Master não entra: ele só alcança a companhia em que também participa.
+ * `isSessionApproved`. O Super Admin Master não entra: ele só alcança a companhia em que também participa.
  */
 export function allowedCompanies(tx: Transaction, { userId }: Identity, companyId?: string) {
   return tx

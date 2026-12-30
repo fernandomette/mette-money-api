@@ -30,7 +30,7 @@ Nenhum dado real, credencial ou chave deve existir neste repositório; se encont
 - O backend só abre um ambiente para quem tem perfil, companhia, vínculo e ambiente ativos e uma sessão aprovada em um dispositivo verificado. Usuário e sessão saem do mesmo token e são conferidos juntos.
 - A conferência fica em um arquivo só, `src/database/access.ts`. O filtro por ambiente é aplicado pelo repositório, e um teste recusa consulta feita fora dele.
 - Só o administrador abre a companhia, e por ela não se chega aos dados de dentro dos ambientes.
-- Ser Master não dá acesso a nenhum ambiente, e ele não entra em companhia alheia sem convite de um administrador dela.
+- Ser Super Admin Master não dá acesso a nenhum ambiente, e ele não entra em companhia alheia sem convite de um administrador dela.
 - Chaves estrangeiras compostas impedem relação entre ambientes diferentes.
 - Objeto novo em `public` nasce sem acesso para `anon`, `authenticated` e `service_role`.
 - Storage e Realtime sem nenhuma regra, pasta pública ou tabela transmitida.

@@ -147,6 +147,16 @@ describe('cadastro por convite, pelas rotas', () => {
     expect((await call('/api/sign-up', { token, name: 'X', password })).status).toBe(200);
   });
 
+  it('nome com caractere de controle é recusado antes de criar o login', async () => {
+    const email = newEmail();
+    const token = await invite(email);
+
+    for (const name of ['Ana\u0000', 'Ana\nFictícia']) {
+      expect((await call('/api/sign-up', { token, name, password })).status, JSON.stringify(name)).toBe(422);
+    }
+    expect(await loginExists(email)).toBe(false);
+  });
+
   it('dois cadastros ao mesmo tempo criam uma conta e um vínculo', async () => {
     const email = newEmail();
     const token = await invite(email);
@@ -210,7 +220,10 @@ describe('cadastro por convite, pelas rotas', () => {
     const owner = await approvedLogin({ id, email, password });
     const workspace = { companyId: created.body.companyId, name: 'Primeiro', timezone: 'America/Sao_Paulo' };
     expect((await call('/api/workspaces', workspace, owner)).status).toBe(200);
-    expect((await call('/api/workspaces', { ...workspace, timezone: 'America/Lugar_Nenhum' }, owner)).status).toBe(422);
+    // O segundo existe, mas está fora do formato que o banco aceita.
+    for (const timezone of ['America/Lugar_Nenhum', 'Etc/GMT+3']) {
+      expect((await call('/api/workspaces', { ...workspace, timezone }, owner)).status, timezone).toBe(422);
+    }
     expect((await call('/api/workspaces', { ...workspace, companyId }, owner)).status).toBe(404);
   });
 

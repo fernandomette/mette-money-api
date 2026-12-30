@@ -192,10 +192,10 @@ describe('aceitar convite', () => {
   });
 
   // T35: vale para os dois papéis, porque membro também vê dados financeiros.
-  describe.each(['pessoa comum', 'Master'])('convite aceito por %s', (type) => {
+  describe.each(['pessoa comum', 'Super Admin Master'])('convite aceito por %s', (type) => {
     const prepare = async (role: Role) => {
       const invitation = await invite(role);
-      if (type === 'Master') {
+      if (type === 'Super Admin Master') {
         await admin`insert into private.user_privileges (auth_user_id, is_master)
                     values (${invitation.person.userId}, true)`;
       }

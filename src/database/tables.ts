@@ -184,7 +184,7 @@ export const workspaces = pgTable(
     baseCurrency: text('base_currency', { enum: ['BRL', 'USD', 'EUR'] }).notNull().default('BRL'),
     timezone: text().notNull().default('America/Sao_Paulo'),
     status: text({ enum: ['active', 'inactive'] }).notNull().default('active'),
-    /** Se não for quem criou o ambiente, só o Master reativa. Vazio, com o ambiente inativo: idem. */
+    /** Se não for quem criou o ambiente, só o Super Admin Master reativa. Vazio, com ele inativo: idem. */
     deactivatedBy: uuid('deactivated_by'),
     ...controlColumns,
   },

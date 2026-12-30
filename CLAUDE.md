@@ -73,7 +73,7 @@ Firebase e Firebird não fazem parte do projeto.
 
 ## Segurança e ambiente local
 
-- Os repositórios são **públicos**: conferir o diff antes de cada push. Nunca segredo, e-mail real, dado pessoal ou procedimento para promover o Master.
+- Os repositórios são **públicos**: conferir o diff antes de cada push. Nunca segredo, e-mail real, dado pessoal ou procedimento para promover o Super Admin Master.
 - Não criar conta nem fazer login pelo responsável. Quando for preciso um serviço de terceiro, explicar passo a passo como fazer.
 - Não apagar dado, branch ou pasta que você não criou. `supabase db reset` só com autorização.
 - Instruções de instalação no README servem para Windows e Linux.

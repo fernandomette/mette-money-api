@@ -5,10 +5,13 @@ import { Name, readBody } from '../../src/http/input.ts';
 import { route } from '../../src/http/route.ts';
 import { createWorkspace } from '../../src/rules/workspaces.ts';
 
-/** Nome como America/Sao_Paulo. O banco confere de novo. */
+/** O mesmo formato de `workspaces_timezone_check`, em tables.ts: o que passa aqui o banco aceita. */
+const TIMEZONE_FORMAT = /^[A-Za-z_]+(\/[A-Za-z_-]+)+$/;
+
+/** Nome como America/Sao_Paulo. */
 const isTimezone = (name: string) => {
   try {
-    return name.includes('/') && Boolean(new Intl.DateTimeFormat('pt-BR', { timeZone: name }));
+    return TIMEZONE_FORMAT.test(name) && Boolean(new Intl.DateTimeFormat('pt-BR', { timeZone: name }));
   } catch {
     // `Intl` avisa que não conhece o fuso lançando erro: aqui, isso é a resposta "não".
     return false;

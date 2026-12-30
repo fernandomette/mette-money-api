@@ -12,8 +12,8 @@ export async function readBody<T extends z.ZodType>(req: Request, schema: T): Pr
 /** Sempre em minúsculas, como o banco exige. */
 export const Email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
-/** Nome de pessoa, companhia ou ambiente. */
-export const Name = z.string().trim().min(1).max(120);
+/** Nome de pessoa, companhia ou ambiente. Sem caractere de controle: o banco não guarda o nulo. */
+export const Name = z.string().trim().min(1).max(120).regex(/^\P{Cc}+$/u);
 
 /** O formato de `generateToken`. */
 export const Token = z.string().regex(/^[0-9a-f]{64}$/);

@@ -19,8 +19,8 @@ export async function createWorkspace(repository: Repository, newWorkspace: NewW
 
 /**
  * O administrador ativa e desativa só o ambiente que criou. O que outra pessoa desativou, ou não se sabe
- * quem, veio do Master, e só volta por ele: o painel do Master grava o próprio id em `deactivatedBy`,
- * mesmo se o ambiente já estava inativo.
+ * quem, veio do Super Admin Master, e só volta por ele: o painel dele grava o próprio id em
+ * `deactivatedBy`, mesmo se o ambiente já estava inativo.
  */
 export async function changeWorkspaceStatus(
   repository: Repository,
