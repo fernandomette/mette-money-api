@@ -162,12 +162,11 @@ describe('companhias e papéis', () => {
     await setUp();
     const id = await within(davi, family, (r) => newWorkspace(r, { name: 'Novo Fictício' }));
 
-    const [row] = await admin`select company_id, created_by, owner_id, status, base_currency
+    const [row] = await admin`select company_id, created_by, status, base_currency
                                 from public.workspaces where id = ${id}`;
     expect(row).toEqual({
       company_id: family,
       created_by: davi.userId,
-      owner_id: null,
       status: 'active',
       base_currency: 'BRL',
     });
@@ -293,8 +292,8 @@ describe('companhias e papéis', () => {
 
     it('ambiente liberado, sem vínculo com a companhia, não dá acesso', async () => {
       await setUp();
-      await admin`insert into public.workspace_members (workspace_id, user_id, role)
-                  values (${ids.house}, ${bruno.userId}, 'owner')`;
+      await admin`insert into public.workspace_members (workspace_id, user_id)
+                  values (${ids.house}, ${bruno.userId})`;
 
       expect(await usable(bruno)).toEqual(['reserve', 'retreat']);
     });

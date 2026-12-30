@@ -2,7 +2,7 @@
 // condições em rota, regra ou consulta. Todas as datas são comparadas com o relógio do banco.
 
 import { and, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import type { Identity } from '../authentication.ts';
+import type { Actor, Identity } from '../authentication.ts';
 import type { Transaction } from './connection.ts';
 import {
   companies,
@@ -10,6 +10,7 @@ import {
   deviceSessions,
   profiles,
   userDevices,
+  userPrivileges,
   workspaceMembers,
   workspaces,
 } from './tables.ts';
@@ -18,7 +19,7 @@ import {
 export type Role = (typeof companyMembers.$inferSelect)['role'];
 
 /** `undefined` para quem ainda está no cadastro ou teve o perfil apagado. */
-export async function accountStatus(tx: Transaction, { userId }: Identity) {
+export async function accountStatus(tx: Transaction, userId: string) {
   const [profile] = await tx
     .select({ status: profiles.status })
     .from(profiles)
@@ -30,7 +31,8 @@ export async function accountStatus(tx: Transaction, { userId }: Identity) {
  * O login foi aprovado em um aparelho que ainda vale, e a conta está ativa? Usuário e sessão saem do
  * mesmo token e são conferidos juntos.
  */
-export async function isSessionApproved(tx: Transaction, { userId, sessionId }: Identity) {
+export async function isSessionApproved(tx: Transaction, { userId, sessionId }: Actor) {
+  if (!userId || !sessionId) return false;
   const rows = await tx
     .select({ id: deviceSessions.id })
     .from(deviceSessions)
@@ -118,20 +120,31 @@ const companyMembership = (userId: string) =>
     isNull(companies.deletedAt),
   );
 
-/** A companhia do ambiente, se os dois estiverem ativos. */
-export async function companyOfActiveWorkspace(tx: Transaction, workspaceId: string) {
-  const [workspace] = await tx
-    .select({ companyId: companies.id })
-    .from(workspaces)
-    .innerJoin(companies, eq(companies.id, workspaces.companyId))
+/** A companhia existe, está ativa e não foi apagada? */
+export async function isCompanyActive(tx: Transaction, companyId: string) {
+  const rows = await tx
+    .select({ id: companies.id })
+    .from(companies)
+    .where(
+      and(eq(companies.id, companyId), eq(companies.status, 'active'), isNull(companies.deletedAt)),
+    );
+  return rows.length > 0;
+}
+
+/** Super Admin Master com a conta ativa. A marca só muda por acesso administrativo ao banco. */
+export async function isMaster(tx: Transaction, userId: string) {
+  const rows = await tx
+    .select({ id: userPrivileges.authUserId })
+    .from(userPrivileges)
+    .innerJoin(profiles, eq(profiles.authUserId, userPrivileges.authUserId))
     .where(
       and(
-        eq(workspaces.id, workspaceId),
-        eq(workspaces.status, 'active'),
-        isNull(workspaces.deletedAt),
-        eq(companies.status, 'active'),
-        isNull(companies.deletedAt),
+        eq(userPrivileges.authUserId, userId),
+        eq(userPrivileges.isMaster, true),
+        isNull(userPrivileges.deletedAt),
+        eq(profiles.status, 'active'),
+        isNull(profiles.deletedAt),
       ),
     );
-  return workspace?.companyId;
+  return rows.length > 0;
 }

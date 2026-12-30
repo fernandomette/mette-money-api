@@ -212,7 +212,8 @@ describe('isolamento entre ambientes', () => {
 
       expect(await attempt((r) => r.read('workspaceMembers', ['userId'], fromOutside))).toEqual([]);
       expect(await attempt((r) => r.read('workspaces', ['name'], { id: retreat }))).toEqual([]);
-      expect(await attempt((r) => r.read('workspaceInvitations', ['id'], fromOutside))).toEqual([]);
+      // Convite é da companhia: de dentro de um ambiente, nem os dela aparecem.
+      await expect(attempt((r) => r.read('companyInvitations', ['id']))).rejects.toThrow('não pode ser alcançada');
       expect(await attempt((r) => r.update('workspaceMembers', { status: 'inactive' }, fromOutside))).toBe(0);
       expect(await attempt((r) => r.delete('workspaceMembers', fromOutside))).toBe(0);
       expect(await attempt((r) => r.update('workspaceMembers', { status: 'active' }, { userId: bruno.userId }))).toBe(0);

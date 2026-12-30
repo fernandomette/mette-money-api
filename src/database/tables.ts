@@ -69,6 +69,10 @@ const authorForeignKeys = (
     }).onDelete('restrict'),
   );
 
+const normalizedEmail = sql`email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'`;
+const validForUpTo7Days = sql`expires_at > created_at and expires_at <= created_at + interval '168 hours'`;
+const in7Days = sql`now() + interval '168 hours'`;
+
 // ---------------------------------------------------------------------------
 // Card #2: identidade
 // ---------------------------------------------------------------------------
@@ -78,6 +82,8 @@ export const profiles = pgTable(
   {
     authUserId: uuid('auth_user_id').primaryKey(),
     name: text().notNull(),
+    /** O e-mail do convite, gravado no cadastro. Só para mostrar e achar: quem prova o e-mail é o login. */
+    email: text(),
     status: text({ enum: ['active', 'inactive'] }).notNull().default('active'),
     ...controlColumns,
   },
@@ -89,6 +95,7 @@ export const profiles = pgTable(
       foreignColumns: [authUsers.id],
     }).onDelete('restrict'),
     check('profiles_name_check', sql`btrim(name) <> '' and char_length(name) <= 120`),
+    check('profiles_email_check', normalizedEmail),
     check('profiles_status_check', sql`status in ('active', 'inactive')`),
   ],
 );
@@ -164,7 +171,7 @@ export const companyMembers = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// Card #3: ambientes, membros e convites
+// Card #3: ambientes e membros
 // ---------------------------------------------------------------------------
 
 export const workspaces = pgTable(
@@ -174,8 +181,6 @@ export const workspaces = pgTable(
     companyId: uuid('company_id').notNull(),
     name: text().notNull(),
     type: text({ enum: ['family'] }).notNull().default('family'),
-    /** @deprecated Sem uso desde o card #79: quem criou está em `createdBy`. Só histórico. */
-    ownerId: uuid('owner_id'),
     baseCurrency: text('base_currency', { enum: ['BRL', 'USD', 'EUR'] }).notNull().default('BRL'),
     timezone: text().notNull().default('America/Sao_Paulo'),
     status: text({ enum: ['active', 'inactive'] }).notNull().default('active'),
@@ -197,11 +202,6 @@ export const workspaces = pgTable(
     }).onDelete('restrict'),
     index('workspaces_company_id_idx').on(t.companyId),
     check('active_has_no_deactivation', sql`status = 'inactive' or deactivated_by is null`),
-    foreignKey({
-      name: 'workspaces_owner_id_fkey',
-      columns: [t.ownerId],
-      foreignColumns: [profiles.authUserId],
-    }).onDelete('restrict'),
     check('workspaces_name_check', sql`btrim(name) <> '' and char_length(name) <= 120`),
     check('workspaces_type_check', sql`type in ('family')`),
     check('workspaces_base_currency_check', sql`base_currency in ('BRL', 'USD', 'EUR')`),
@@ -219,8 +219,6 @@ export const workspaceMembers = pgTable(
   {
     workspaceId: uuid('workspace_id').notNull(),
     userId: uuid('user_id').notNull(),
-    /** @deprecated Sem uso desde o card #79: o papel está em `companyMembers`. Só histórico. */
-    role: text({ enum: ['member', 'admin', 'owner'] }).notNull().default('member'),
     status: text({ enum: ['active', 'inactive'] }).notNull().default('active'),
     ...controlColumns,
   },
@@ -237,77 +235,79 @@ export const workspaceMembers = pgTable(
       columns: [t.userId],
       foreignColumns: [profiles.authUserId],
     }).onDelete('restrict'),
-    check('workspace_members_role_check', sql`role in ('member', 'admin', 'owner')`),
     check('workspace_members_status_check', sql`status in ('active', 'inactive')`),
     index('workspace_members_user_id_idx').on(t.userId),
   ],
 );
 
-const normalizedEmail = sql`email = lower(email) and email ~ '^[^\\s@]+@[^\\s@]+$'`;
-const validForUpTo7Days = sql`expires_at > created_at and expires_at <= created_at + interval '168 hours'`;
-const in7Days = sql`now() + interval '168 hours'`;
+// ---------------------------------------------------------------------------
+// Card #6: convites
+// ---------------------------------------------------------------------------
 
-export const workspaceInvitations = privateSchema
+/** Convite de um administrador para quem ainda não está na lista da companhia. */
+export const companyInvitations = privateSchema
   .table(
-    'workspace_invitations',
+    'company_invitations',
     {
       id: uuid().primaryKey().defaultRandom(),
-      workspaceId: uuid('workspace_id').notNull(),
+      companyId: uuid('company_id').notNull(),
       email: text().notNull(),
-      role: text({ enum: ['member', 'admin'] }).notNull().default('member'),
-      tokenHash: bytea('token_hash').notNull().unique('workspace_invitations_token_hash_key'),
+      role: text({ enum: ['company_admin', 'member'] }).notNull(),
+      /**
+       * Ambientes liberados para o membro. Sem chave estrangeira, que não existe para lista: a regra
+       * confere na criação e de novo no aceite se cada um é da companhia.
+       */
+      workspaceIds: uuid('workspace_ids').array().notNull().default(sql`'{}'::uuid[]`),
+      tokenHash: bytea('token_hash').notNull().unique('company_invitations_token_hash_key'),
       expiresAt: instant('expires_at').notNull().default(in7Days),
       status: text({ enum: ['pending', 'accepted', 'revoked'] }).notNull().default('pending'),
       ...controlColumns,
     },
     (t) => [
-      ...authorForeignKeys('workspace_invitations', t),
+      ...authorForeignKeys('company_invitations', t),
       foreignKey({
-        name: 'workspace_invitations_workspace_id_fkey',
-        columns: [t.workspaceId],
-        foreignColumns: [workspaces.id],
+        name: 'company_invitations_company_id_fkey',
+        columns: [t.companyId],
+        foreignColumns: [companies.id],
       }).onDelete('restrict'),
-      // Padrão de toda tabela do ambiente: alvo das chaves compostas de outras tabelas.
-      unique('workspace_invitations_workspace_id_id_key').on(t.workspaceId, t.id),
-      check('workspace_invitations_email_check', normalizedEmail),
-      check('workspace_invitations_role_check', sql`role in ('member', 'admin')`),
-      check('workspace_invitations_token_hash_check', sql`octet_length(token_hash) = 32`),
-      check(
-        'workspace_invitations_status_check',
-        sql`status in ('pending', 'accepted', 'revoked')`,
-      ),
+      check('company_invitations_email_check', normalizedEmail),
+      check('company_invitations_role_check', sql`role in ('company_admin', 'member')`),
+      check('only_member_has_workspaces', sql`(role = 'member') = (cardinality(workspace_ids) > 0)`),
+      check('company_invitations_token_hash_check', sql`octet_length(token_hash) = 32`),
+      check('company_invitations_status_check', sql`status in ('pending', 'accepted', 'revoked')`),
       check('valid_for_up_to_7_days', validForUpTo7Days),
-      uniqueIndex('workspace_invitations_one_pending_idx')
-        .on(t.workspaceId, t.email)
+      uniqueIndex('company_invitations_one_pending_idx')
+        .on(t.companyId, t.email)
         .where(sql`status = 'pending' and deleted_at is null`),
     ],
   );
 
-export const workspaceCreationGrants = privateSchema
+/** Convite do Super Admin Master para criar uma companhia, já com o nome dela. Vale uma vez. */
+export const companyCreationGrants = privateSchema
   .table(
-    'workspace_creation_grants',
+    'company_creation_grants',
     {
       id: uuid().primaryKey().defaultRandom(),
-      email: text(),
-      userId: uuid('user_id'),
-      tokenHash: bytea('token_hash').notNull().unique('workspace_creation_grants_token_hash_key'),
+      email: text().notNull(),
+      companyName: text('company_name').notNull(),
+      tokenHash: bytea('token_hash').notNull().unique('company_creation_grants_token_hash_key'),
       expiresAt: instant('expires_at').notNull().default(in7Days),
-      consumedAt: instant('consumed_at'),
-      revokedAt: instant('revoked_at'),
+      status: text({ enum: ['pending', 'accepted', 'revoked'] }).notNull().default('pending'),
       ...controlColumns,
     },
     (t) => [
-      ...authorForeignKeys('workspace_creation_grants', t),
-      foreignKey({
-        name: 'workspace_creation_grants_user_id_fkey',
-        columns: [t.userId],
-        foreignColumns: [profiles.authUserId],
-      }).onDelete('restrict'),
-      check('workspace_creation_grants_email_check', normalizedEmail),
-      check('workspace_creation_grants_token_hash_check', sql`octet_length(token_hash) = 32`),
-      check('single_recipient', sql`num_nonnulls(email, user_id) = 1`),
-      check('consumed_or_revoked', sql`num_nonnulls(consumed_at, revoked_at) <= 1`),
+      ...authorForeignKeys('company_creation_grants', t),
+      check('company_creation_grants_email_check', normalizedEmail),
+      check(
+        'company_creation_grants_company_name_check',
+        sql`btrim(company_name) <> '' and char_length(company_name) <= 120`,
+      ),
+      check('company_creation_grants_token_hash_check', sql`octet_length(token_hash) = 32`),
+      check('company_creation_grants_status_check', sql`status in ('pending', 'accepted', 'revoked')`),
       check('valid_for_up_to_7_days', validForUpTo7Days),
+      uniqueIndex('company_creation_grants_one_pending_idx')
+        .on(t.email, t.companyName)
+        .where(sql`status = 'pending' and deleted_at is null`),
     ],
   );
 
@@ -460,7 +460,7 @@ export const auditLogs = privateSchema
     'audit_logs',
     {
       id: uuid().primaryKey().defaultRandom(),
-      // Vazio nas linhas antigas, gravadas por gatilho quando não havia usuário na transação.
+      // Vazio quando não há login: convite sem ambiente ativo, revogado ao abrir o link.
       actorId: uuid('actor_id'),
       dbRole: text('db_role').notNull(),
       entity: text().notNull(),

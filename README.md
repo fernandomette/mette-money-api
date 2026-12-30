@@ -28,7 +28,7 @@ mette-money-app  <── dados ────────────────�
 
 O frontend nunca acessa o banco diretamente e nunca recebe chaves privilegiadas nem a senha do banco. O `supabase-js` no app serve só para o login.
 
-> **Situação em 29/12/2026:** o backend existe, só na sua máquina, com duas rotas: uma de verificação, que devolve o perfil de quem fez login, e uma para sair da conta. O repositório já separa as companhias e os ambientes, registra o autor de cada mudança e grava a auditoria. Falta o cadastro por convite (card [#6](https://github.com/fernandomette/mette-money-api/issues/6)). O app ainda não chama o backend.
+> **Situação em 30/12/2026:** o backend existe, só na sua máquina. Já tem login, cadastro por convite, lista de usuários da companhia e criação de ambiente. Falta aprovar o aparelho por código (cards [#8](https://github.com/fernandomette/mette-money-api/issues/8) e [#9](https://github.com/fernandomette/mette-money-api/issues/9)): até lá, as rotas do administrador respondem `session_not_approved` fora dos testes. O app ainda não chama o backend.
 
 ## Decisões de acesso a dados (D33, D34, D35 e D38)
 
@@ -149,7 +149,9 @@ As permissões do `app_backend` não cabem na descrição em TypeScript. Para el
 
 Uma pessoa participa de várias companhias, e cada companhia tem vários ambientes. O papel é da companhia: a mesma pessoa pode ser administradora em uma e membro em outra (decisão D36).
 
-| Ação | Membro | Administrador |
+Além dos dois papéis abaixo existe o Super Admin Master, que cuida do sistema e não vê dados financeiros. A tabela completa está no [AGENTS.md](AGENTS.md), em "Perfis e permissões".
+
+| Ação | Membro | Administrador da companhia |
 |---|---|---|
 | Usar ambientes | Só os liberados para ele | Todos os da companhia |
 | Criar ambiente | Não | Sim |
@@ -157,12 +159,35 @@ Uma pessoa participa de várias companhias, e cada companhia tem vários ambient
 | Pausar e retirar pessoas da companhia | Não | Sim, inclusive outro administrador, mas não a si mesmo |
 
 - Uma companhia nunca enxerga outra.
-- Ambiente desativado pelo Master só volta pelo Master.
+- Ambiente desativado pelo Super Admin Master só volta por ele.
 - Companhia sem administrador: os membros continuam nos ambientes liberados.
-- Convite vale por até 7 dias e só enquanto quem convidou for administrador da companhia.
-- O Master não lê dados financeiros de companhia alheia nem entra nela sem convite de um administrador. O painel dele ainda não existe.
+- O Super Admin Master não lê dados financeiros de companhia alheia nem entra nela sem convite de um administrador. O painel dele ainda não existe.
 
-As regras estão em `src/rules` e os casos, em `tests/integration/companies.test.ts`. Ainda não há rota para elas.
+As regras estão em `src/rules` e os casos, em `tests/integration/companies.test.ts`. A gestão de quem já está na lista (habilitar, desativar, mudar o tipo e os ambientes) entra no card [#89](https://github.com/fernandomette/mette-money-api/issues/89).
+
+## Convite e cadastro
+
+Não existe cadastro público: só entra quem recebeu convite.
+
+1. O administrador da companhia convida pelo e-mail e escolhe o papel e, para membro, os ambientes. O Super Admin Master convida alguém para criar uma companhia nova.
+2. O link chega por e-mail. Nesta fase, ele cai no **Mailpit**, uma caixa de teste que só existe na sua máquina: abra <http://127.0.0.1:54324>. Nada sai para a internet.
+3. Quem não tem conta cria a senha. Quem já tem entra e aceita.
+
+| Rota | Quem usa | O que faz |
+|---|---|---|
+| `POST /api/invitations` | Administrador da companhia | Convida. Cancela o convite anterior do mesmo e-mail nesta companhia |
+| `POST /api/invitations/revoke` | Administrador da companhia | Cancela um convite pendente |
+| `GET /api/company-users?companyId=` | Administrador da companhia | Lista as pessoas e, separados, os convites pendentes, revogados e vencidos |
+| `POST /api/master/invitations` | Super Admin Master | Convida para criar uma companhia, já com o nome |
+| `POST /api/invitations/lookup` | Quem abriu o link | Mostra o convite, sem login |
+| `POST /api/sign-up` | Convidado sem conta | Cria a conta e aceita |
+| `POST /api/invitations/accept` | Convidado com conta | Aceita |
+| `POST /api/workspaces` | Administrador da companhia | Cria um ambiente |
+
+- O convite vale por 7 dias, uma vez, e só enquanto quem convidou continuar com a permissão.
+- Convite é só para quem não está na lista da companhia. Depois, o acesso muda no cadastro da pessoa.
+- Se nenhum ambiente do convite estiver ativo quando o link for aberto, o convite é revogado.
+- Senha: mínimo de 8 caracteres, com maiúscula, minúscula, número e caractere especial.
 
 ## Isolamento entre ambientes
 

@@ -40,16 +40,21 @@ create temp view problems as
   select conrelid::regclass::text, 'a chave ' || conname || ' não leva o ambiente' from foreign_keys where not carries_workspace;
 
 select is_empty('select * from problems', 'toda tabela do ambiente segue o padrão');
-select ok((select count(*) >= 3 from tables), 'a conferência encontrou as tabelas do ambiente');
+select ok((select count(*) >= 2 from tables), 'a conferência encontrou as tabelas do ambiente');
 
 -- Prova de que cada problema seria apontado em uma tabela futura.
+create table public.target (
+  id uuid primary key,
+  workspace_id uuid not null references public.workspaces (id),
+  unique (workspace_id, id)
+);
 create table public.wrong_account (id uuid primary key, workspace_id text, deleted_at timestamptz);
 create table public.wrong_entry (
   id uuid primary key,
   workspace_id uuid not null references public.workspaces (id),
-  invitation_id uuid references private.workspace_invitations (id)
+  target_id uuid references public.target (id)
 );
-create table public.item_without_workspace (id uuid primary key, invitation_id uuid references private.workspace_invitations (id));
+create table public.item_without_workspace (id uuid primary key, target_id uuid references public.target (id));
 select set_eq(
   'select * from problems',
   $$ values
@@ -57,11 +62,11 @@ select set_eq(
     ('wrong_account', 'workspace_id não aponta para workspaces'),
     ('wrong_account', 'falta a chave única (workspace_id, id)'),
     ('wrong_entry', 'falta a chave única (workspace_id, id)'),
-    ('wrong_entry', 'a chave wrong_entry_invitation_id_fkey não leva o ambiente'),
-    ('item_without_workspace', 'a chave item_without_workspace_invitation_id_fkey não leva o ambiente') $$,
+    ('wrong_entry', 'a chave wrong_entry_target_id_fkey não leva o ambiente'),
+    ('item_without_workspace', 'a chave item_without_workspace_target_id_fkey não leva o ambiente') $$,
   'cada desvio do padrão é apontado'
 );
-drop table public.wrong_account, public.wrong_entry, public.item_without_workspace;
+drop table public.wrong_account, public.wrong_entry, public.item_without_workspace, public.target;
 
 -- A receita na prática: duas tabelas fictícias, com as mesmas peças que as financeiras terão.
 create table public.example_account (

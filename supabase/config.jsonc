@@ -93,11 +93,13 @@
     "jwt_expiry": 3600,
     "enable_refresh_token_rotation": true,
     "refresh_token_reuse_interval": 10,
-    "enable_signup": true,
+    // Cadastro só por convite: quem cria a conta é o backend. Desligar também no projeto da nuvem.
+    "enable_signup": false,
     "enable_anonymous_sign_ins": false,
     "enable_manual_linking": false,
-    "minimum_password_length": 6,
-    "password_requirements": "",
+    // A mesma regra de `NewPassword`, em src/http/input.ts.
+    "minimum_password_length": 8,
+    "password_requirements": "lower_upper_letters_digits_symbols",
 
     "rate_limit": {
       "email_sent": 2,

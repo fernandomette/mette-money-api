@@ -33,7 +33,7 @@ export async function approvedSession(sql: postgres.Sql, userId: string): Promis
 /** Pessoa nova com perfil ativo e login aprovado. O e-mail sai em `confirmedEmail`. */
 export async function createPerson(sql: postgres.Sql, name = 'Pessoa Fictícia'): Promise<Identity> {
   const { id, email } = await createFixtureUser();
-  await sql`insert into public.profiles (auth_user_id, name) values (${id}, ${name})`;
+  await sql`insert into public.profiles (auth_user_id, name, email) values (${id}, ${name}, ${email})`;
   return { ...(await approvedSession(sql, id)), confirmedEmail: email };
 }
 

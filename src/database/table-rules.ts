@@ -1,6 +1,6 @@
 // O que o repositório precisa saber de cada tabela. Tabela nova só compila com uma entrada aqui.
 
-import type { Identity } from '../authentication.ts';
+import type { Actor } from '../authentication.ts';
 import type * as tables from './tables.ts';
 
 /** Os históricos ficam de fora: só recebem inclusão, e quem grava é o próprio repositório. */
@@ -21,15 +21,19 @@ interface TableRule<N extends TableName> {
   workspace?: Column<N>;
   /** O mesmo para a companhia, que só o administrador dela abre. */
   company?: Column<N>;
-  /** O que faz a linha ser da pessoa. Sem isto, só por um ambiente ou companhia. */
-  person?: (actor: Identity) => Partial<Row<N>>;
+  /** O Super Admin Master alcança todas as linhas. Nunca em tabela com dado de uma companhia (D36). */
+  master?: true;
+  /** O que faz a linha ser da pessoa. Sem isto, só por um ambiente, companhia ou pelo Super Admin Master. */
+  person?: (actor: Actor) => Partial<Row<N>>;
 }
 
 export const TABLE_RULES: { [N in TableName]: TableRule<N> } = {
+  // Quem ainda não tem login ou não confirmou o e-mail chega aqui com `null`. A coluna é obrigatória em
+  // todas estas tabelas, então `null` não alcança nenhuma linha.
   profiles: {
     key: ['authUserId'],
     audited: ['status'],
-    person: ({ userId }) => ({ authUserId: userId }),
+    person: ({ userId }) => ({ authUserId: userId as string }),
   },
   // `is_master` só muda por acesso administrativo ao banco: nenhuma rota chega aqui.
   userPrivileges: { key: ['authUserId'], audited: ['isMaster'] },
@@ -41,39 +45,40 @@ export const TABLE_RULES: { [N in TableName]: TableRule<N> } = {
   },
   workspaces: {
     key: ['id'],
-    audited: ['companyId', 'name', 'type', 'ownerId', 'baseCurrency', 'timezone', 'status', 'deactivatedBy'],
+    audited: ['companyId', 'name', 'type', 'baseCurrency', 'timezone', 'status', 'deactivatedBy'],
     workspace: 'id',
     company: 'companyId',
   },
   workspaceMembers: {
     key: ['workspaceId', 'userId'],
-    audited: ['workspaceId', 'userId', 'role', 'status'],
+    audited: ['workspaceId', 'userId', 'status'],
     workspace: 'workspaceId',
   },
-  workspaceInvitations: {
+  companyInvitations: {
     key: ['id'],
-    audited: ['workspaceId', 'role', 'expiresAt', 'status'],
-    workspace: 'workspaceId',
-    // E-mail não confirmado vira `null`, que nenhuma linha tem: não prova que o convite é da pessoa.
+    audited: ['companyId', 'role', 'workspaceIds', 'expiresAt', 'status'],
+    company: 'companyId',
     person: ({ confirmedEmail }) => ({ email: confirmedEmail as string }),
   },
-  workspaceCreationGrants: {
+  companyCreationGrants: {
     key: ['id'],
-    audited: ['userId', 'expiresAt', 'consumedAt', 'revokedAt'],
+    audited: ['expiresAt', 'status'],
+    master: true,
+    person: ({ confirmedEmail }) => ({ email: confirmedEmail as string }),
   },
   userDevices: {
     key: ['id'],
     audited: ['userId', 'type', 'verifiedAt', 'revokedAt'],
-    person: ({ userId }) => ({ userId }),
+    person: ({ userId }) => ({ userId: userId as string }),
   },
   deviceSessions: {
     key: ['id'],
     audited: ['userId', 'deviceId', 'expiresAt', 'revokedAt'],
-    person: ({ userId }) => ({ userId }),
+    person: ({ userId }) => ({ userId: userId as string }),
   },
   securityChallenges: {
     key: ['id'],
     audited: ['userId', 'purpose', 'expiresAt', 'attempts', 'consumedAt'],
-    person: ({ userId }) => ({ userId }),
+    person: ({ userId }) => ({ userId: userId as string }),
   },
 };

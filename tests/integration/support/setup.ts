@@ -7,6 +7,7 @@ declare module 'vitest' {
     apiUrl: string;
     publishableKey: string;
     secretKey: string;
+    mailpitUrl: string;
     databaseUrl: string;
     backendUrl: string;
   }

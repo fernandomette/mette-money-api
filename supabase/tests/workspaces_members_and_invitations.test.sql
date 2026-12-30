@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(42);
+select plan(44);
 
 -- Usuários fictícios. O rollback do fim apaga tudo. Caio não confirmou o e-mail; Dora está inativa.
 insert into auth.users (id, email, email_confirmed_at) values
@@ -41,7 +41,7 @@ from (values
   ('ambiente: fuso inexistente é recusado', '22023', $$ update public.workspaces set timezone = 'America/Lugar_Nenhum' $$),
   ('ambiente: fuso que não é um nome é recusado', '23514', $$ update public.workspaces set timezone = 'ABC+3' $$),
   ('ambiente: status desconhecido é recusado', '23514', $$ update public.workspaces set status = 'suspended' $$),
-  ('vínculo: papel desconhecido é recusado', '23514', $$ update public.workspace_members set role = 'guest' $$),
+  ('perfil: e-mail com maiúscula é recusado', '23514', $$ update public.profiles set email = 'Ana@exemplo.test' $$),
   ('vínculo repetido no mesmo ambiente é recusado', '23505', $$ insert into public.workspace_members (workspace_id, user_id)
      values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000000a') $$),
   ('ambiente sem companhia é recusado', '23502', $$ insert into public.workspaces (name) values ('Sem companhia') $$),
@@ -57,44 +57,48 @@ from (values
      values ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-00000000000a') $$)
 ) as t(test_case, code, command);
 
--- 2. Regras do convite e da autorização de criação
+-- 2. Regras dos convites
 -- Cria um convite com token conhecido, só para os testes.
 create function pg_temp.invite(
   token text, email text, role_name text default 'member',
-  workspace uuid default '00000000-0000-4000-8000-000000000001', created timestamptz default now()
+  workspaces uuid[] default array['00000000-0000-4000-8000-000000000001']::uuid[],
+  company uuid default '00000000-0000-4000-8000-0000000000f1'
 ) returns void language sql as $$
-  insert into private.workspace_invitations (workspace_id, email, role, token_hash, created_at, expires_at)
-  values (workspace, email, role_name, sha256(convert_to(token, 'UTF8')), created, created + interval '168 hours');
+  insert into private.company_invitations (company_id, email, role, workspace_ids, token_hash)
+  values (company, email, role_name, workspaces, sha256(convert_to(token, 'UTF8')));
 $$;
 
 select throws_ok(command, code, null, test_case)
 from (values
   ('convite: e-mail com maiúscula é recusado', '23514', $$ select pg_temp.invite('x', 'Bruno@exemplo.test') $$),
   ('convite: e-mail com espaço é recusado', '23514', $$ select pg_temp.invite('x', ' bruno@exemplo.test') $$),
-  ('convite: ninguém é convidado como proprietário', '23514', $$ select pg_temp.invite('x', 'bruno@exemplo.test', 'owner') $$),
-  ('convite: token em texto no lugar do hash é recusado', '23514', $$ insert into private.workspace_invitations
-     (workspace_id, email, token_hash) values ('00000000-0000-4000-8000-000000000001', 'x@exemplo.test', 'token') $$),
-  ('convite: validade acima de 7 dias é recusada', '23514', $$ insert into private.workspace_invitations
-     (workspace_id, email, token_hash, expires_at)
-     values ('00000000-0000-4000-8000-000000000001', 'x@exemplo.test', sha256('x'), now() + interval '169 hours') $$),
-  ('autorização: sem destinatário é recusada', '23514', $$ insert into private.workspace_creation_grants (token_hash)
-     values (sha256('x')) $$),
-  ('autorização: e-mail e usuário juntos são recusados', '23514', $$ insert into private.workspace_creation_grants
-     (email, user_id, token_hash) values ('ana@exemplo.test', '00000000-0000-4000-8000-00000000000a', sha256('x')) $$),
-  ('autorização: consumida e revogada ao mesmo tempo é recusada', '23514', $$ insert into private.workspace_creation_grants
-     (email, token_hash, consumed_at, revoked_at) values ('x@exemplo.test', sha256('x'), now(), now()) $$)
+  ('convite: ninguém é convidado como proprietário', '23514', $$ select pg_temp.invite('x', 'bruno@exemplo.test', 'owner', '{}') $$),
+  ('convite: membro sem ambiente é recusado', '23514', $$ select pg_temp.invite('x', 'bruno@exemplo.test', 'member', '{}') $$),
+  ('convite: administrador com lista de ambientes é recusado', '23514', $$ select pg_temp.invite('x', 'bruno@exemplo.test', 'company_admin') $$),
+  ('convite: token em texto no lugar do hash é recusado', '23514', $$ insert into private.company_invitations
+     (company_id, email, role, token_hash) values ('00000000-0000-4000-8000-0000000000f1', 'x@exemplo.test', 'company_admin', 'token') $$),
+  ('convite: validade acima de 7 dias é recusada', '23514', $$ insert into private.company_invitations
+     (company_id, email, role, token_hash, expires_at)
+     values ('00000000-0000-4000-8000-0000000000f1', 'x@exemplo.test', 'company_admin', sha256('x'), now() + interval '169 hours') $$),
+  ('criar companhia: sem destinatário é recusado', '23502', $$ insert into private.company_creation_grants (company_name, token_hash)
+     values ('Nova Fictícia', sha256('x')) $$),
+  ('criar companhia: nome em branco é recusado', '23514', $$ insert into private.company_creation_grants
+     (email, company_name, token_hash) values ('x@exemplo.test', ' ', sha256('x')) $$),
+  ('criar companhia: situação desconhecida é recusada', '23514', $$ insert into private.company_creation_grants
+     (email, company_name, token_hash, status) values ('x@exemplo.test', 'Nova Fictícia', sha256('x'), 'used') $$)
 ) as t(test_case, code, command);
 select lives_ok(
-  $$ insert into private.workspace_creation_grants (email, token_hash) values ('nova@exemplo.test', sha256('g')) $$,
-  'autorização de criação só por e-mail é aceita'
+  $$ insert into private.company_creation_grants (email, company_name, token_hash) values
+     ('nova@exemplo.test', 'Primeira Fictícia', sha256('g1')), ('nova@exemplo.test', 'Segunda Fictícia', sha256('g2')) $$,
+  'a mesma pessoa pode ser convidada para criar duas companhias'
 );
 
 select pg_temp.invite('primeiro', 'bruno@exemplo.test');
 select throws_ok(
   $$ select pg_temp.invite('segundo', 'bruno@exemplo.test') $$,
-  '23505', null, 'só um convite pendente por e-mail em cada ambiente'
+  '23505', null, 'só um convite pendente por e-mail em cada companhia'
 );
-update private.workspace_invitations set deleted_at = now() where email = 'bruno@exemplo.test';
+update private.company_invitations set deleted_at = now() where email = 'bruno@exemplo.test';
 select throws_ok(
   $$ select pg_temp.invite('primeiro', 'outra@exemplo.test') $$,
   '23505', null, 'token de convite apagado não é reaproveitado'
@@ -107,7 +111,7 @@ select lives_ok(
 -- 3. Nenhum papel da API tem acesso às tabelas
 create temp table tables (name text);
 insert into tables values ('public.companies'), ('public.company_members'), ('public.workspaces'), ('public.workspace_members'),
-  ('private.workspace_invitations'), ('private.workspace_creation_grants');
+  ('private.company_invitations'), ('private.company_creation_grants');
 
 select is_empty(
   format(
@@ -128,9 +132,9 @@ from (values
   ('não muda o próprio papel na companhia', $$ update public.company_members set role = 'company_admin' $$),
   ('não lê ambientes', 'select * from public.workspaces'),
   ('não lê vínculos', 'select * from public.workspace_members'),
-  ('não muda o próprio papel', $$ update public.workspace_members set role = 'admin' $$),
-  ('não lê convites', 'select * from private.workspace_invitations'),
-  ('não lê autorizações', 'select * from private.workspace_creation_grants')
+  ('não libera ambiente para si', $$ update public.workspace_members set status = 'active' $$),
+  ('não lê convites', 'select * from private.company_invitations'),
+  ('não lê convites para criar companhia', 'select * from private.company_creation_grants')
 ) as t(test_case, command);
 reset role;
 

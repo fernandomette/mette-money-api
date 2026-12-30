@@ -3,14 +3,22 @@ import { z } from 'zod';
 import { readConfig } from './config.ts';
 import { ApiError } from './http/errors.ts';
 
-/** Quem está agindo e em qual chamada. Só `identify` cria este valor, a partir do login conferido. */
-export interface Identity {
-  userId: string;
-  sessionId: string;
+/** Quem está agindo e em qual chamada. */
+export interface Actor {
+  /** `null` para quem abriu o convite e ainda não tem conta. */
+  userId: string | null;
+  /** `null` antes do primeiro login. */
+  sessionId: string | null;
   /** E-mail em minúsculas, ou `null` se a pessoa ainda não o confirmou. */
   confirmedEmail: string | null;
   /** Gerado por `route`. Liga a resposta, o log e a auditoria no banco. */
   requestId: string;
+}
+
+/** Quem fez login. Só `identify` cria este valor, a partir do login conferido. */
+export interface Identity extends Actor {
+  userId: string;
+  sessionId: string;
 }
 
 const TokenPayload = z.object({ sub: z.uuid(), session_id: z.uuid() });
@@ -43,9 +51,30 @@ export async function endLogin(req: Request) {
   if (error && !isRejected(error.status)) throw loginUnavailable();
 }
 
-function loginService() {
-  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = readConfig();
-  return createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+/**
+ * Cria o login de quem foi convidado e devolve o id. É o único uso da chave secreta, e o único jeito de
+ * criar conta: o cadastro público do Supabase fica desligado. Chame só depois de conferir o convite, porque
+ * o e-mail já nasce confirmado.
+ */
+export async function createLogin(email: string, password: string): Promise<string> {
+  const { SUPABASE_SECRET_KEY } = readConfig();
+  const { data, error } = await loginService(SUPABASE_SECRET_KEY).admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  if (error?.code === 'email_exists') {
+    throw new ApiError(409, 'account_already_exists', 'Você já tem conta. Entre com a sua senha para aceitar.');
+  }
+  if (error?.code === 'weak_password') {
+    throw new ApiError(422, 'weak_password', 'Escolha uma senha mais forte.');
+  }
+  if (error) throw loginUnavailable();
+  return data.user.id;
+}
+
+function loginService(key = readConfig().SUPABASE_PUBLISHABLE_KEY) {
+  return createClient(readConfig().SUPABASE_URL, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   }).auth;
 }

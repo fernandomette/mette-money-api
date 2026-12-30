@@ -1,6 +1,6 @@
 // Libera a entrada do backend no banco local: `npm run db:backend`.
 //
-// Sorteia uma senha para o usuário `app_backend` e grava no `.env` (ignorado pelo Git) os três
+// Sorteia uma senha para o usuário `app_backend` e grava no `.env` (ignorado pelo Git) os
 // valores de que o backend precisa. O resto do `.env` não muda. A senha não aparece na tela.
 //
 // Rode uma vez por clone e de novo depois de recriar o banco. Cada execução troca a senha.
@@ -34,7 +34,11 @@ let content = readFileSync('.env', 'utf8');
 for (const [name, value] of Object.entries({
   SUPABASE_URL: local.apiUrl,
   SUPABASE_PUBLISHABLE_KEY: local.publishableKey,
+  SUPABASE_SECRET_KEY: local.secretKey,
   DATABASE_URL: url.href,
+  MAILPIT_URL: local.mailpitUrl,
+  // Onde o app abre em desenvolvimento.
+  APP_URL: 'http://localhost:8081',
 })) {
   const line = new RegExp(`^${name}=.*$`, 'm');
   content = line.test(content)
